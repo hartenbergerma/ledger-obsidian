@@ -15,8 +15,10 @@ import {
   formatChartValue,
   formatExactValue,
   makeChartSegment,
+  makeStartingBalanceSegment,
   splitXAxisLabel,
   useStableListener,
+  useYAxisOffset,
 } from './chartInteraction';
 import Chartist, { IBarChartOptions, ILineChartOptions } from 'chartist';
 import { Moment } from 'moment';
@@ -214,7 +216,22 @@ export const AccountVisualization: React.FC<{
         </Legend>
       </ChartHeader>
 
-      <Chart $mobile={Platform.isMobile}>{visualization}</Chart>
+      <Chart
+        $mobile={Platform.isMobile}
+        onClick={(e) => {
+          // Clicking a point or bar toggles its own selection (handled on the
+          // element itself); a click on any empty part of the chart clears it.
+          const target = e.target as Element;
+          if (
+            target.closest('.ct-point, .ct-bar, .ct-point-label, .ct-bar-label')
+          ) {
+            return;
+          }
+          props.setSelectedSegment(null);
+        }}
+      >
+        {visualization}
+      </Chart>
     </>
   );
 };
@@ -264,6 +281,7 @@ const BalanceVisualization: React.FC<{
   const low = props.startDate.valueOf();
   const high = Math.max(props.endDate.valueOf(), low + MS_PER_DAY);
 
+  const yAxis = useYAxisOffset();
   const options: ILineChartOptions = {
     height: '300px',
     width: '100%',
@@ -272,7 +290,7 @@ const BalanceVisualization: React.FC<{
     axisY: {
       labelInterpolationFnc: (value: number) =>
         formatChartValue(value, props.currencySymbol),
-      offset: 50,
+      offset: yAxis.offset,
     },
     axisX: {
       type: Chartist.FixedScaleAxis,
@@ -286,44 +304,52 @@ const BalanceVisualization: React.FC<{
     } as any,
   };
 
-  const listener = useStableListener((dpoint) => {
-    if (splitXAxisLabel(dpoint)) return;
-    if (alignYAxisLabel(dpoint)) return;
-    if (dpoint.type !== 'point') {
-      return;
-    }
-    if (props.selectedSegment?.index === dpoint.index) {
-      dpoint.element.addClass('ct-point-selected');
-      // Draw the exact value above each series' node at the selected date, so
-      // that with multiple accounts visible each line shows its own value.
-      const label = new Chartist.Svg(
-        'text',
-        { x: dpoint.x, y: dpoint.y - 12, 'text-anchor': 'middle' },
-        'ct-point-label',
-      );
-      label.text(formatExactValue(dpoint.value.y, props.currencySymbol));
-      dpoint.group.append(label);
-    }
-    const node = dpoint.element.getNode();
-    node.addEventListener('click', () => {
-      if (props.selectedSegment?.index === dpoint.index) {
-        props.setSelectedSegment(null);
+  const listener = useStableListener({
+    created: yAxis.onCreated,
+    draw: (dpoint) => {
+      if (splitXAxisLabel(dpoint)) return;
+      if (alignYAxisLabel(dpoint)) return;
+      if (dpoint.type !== 'point') {
         return;
       }
-      const previousBoundary =
-        dpoint.index > 0
-          ? window.moment(visibleBuckets[dpoint.index - 1])
-          : window.moment(visibleBuckets[0]).subtract(1, 'day');
-      props.setSelectedSegment(
-        makeChartSegment(
-          visibleBuckets,
-          dpoint.index,
-          previousBoundary,
-          dpoint.value.y,
-          props.interval,
-        ),
-      );
-    });
+      if (props.selectedSegment?.index === dpoint.index) {
+        dpoint.element.addClass('ct-point-selected');
+        // Draw the exact value above each series' node at the selected date, so
+        // that with multiple accounts visible each line shows its own value.
+        const label = new Chartist.Svg(
+          'text',
+          { x: dpoint.x, y: dpoint.y - 12, 'text-anchor': 'middle' },
+          'ct-point-label',
+        );
+        label.text(formatExactValue(dpoint.value.y, props.currencySymbol));
+        dpoint.group.append(label);
+      }
+      const node = dpoint.element.getNode();
+      node.addEventListener('click', () => {
+        if (props.selectedSegment?.index === dpoint.index) {
+          props.setSelectedSegment(null);
+          return;
+        }
+        // The first point does not span a full interval — it sits wherever the
+        // date range (or the recorded data) begins — so it is presented as the
+        // starting balance rather than as a (possibly degenerate) date range.
+        if (dpoint.index === 0) {
+          props.setSelectedSegment(
+            makeStartingBalanceSegment(visibleBuckets[0], dpoint.value.y),
+          );
+          return;
+        }
+        props.setSelectedSegment(
+          makeChartSegment(
+            visibleBuckets,
+            dpoint.index,
+            window.moment(visibleBuckets[dpoint.index - 1]),
+            dpoint.value.y,
+            props.interval,
+          ),
+        );
+      });
+    },
   });
 
   return (
@@ -365,6 +391,7 @@ const DeltaVisualization: React.FC<{
     ),
   };
 
+  const yAxis = useYAxisOffset();
   const options: IBarChartOptions = {
     height: '300px',
     width: '100%',
@@ -375,7 +402,7 @@ const DeltaVisualization: React.FC<{
     axisY: {
       labelInterpolationFnc: (value: number) =>
         formatChartValue(value, props.currencySymbol),
-      offset: 50,
+      offset: yAxis.offset,
     },
     axisX: {
       labelInterpolationFnc: makeChartLabelFormatter(
@@ -385,66 +412,72 @@ const DeltaVisualization: React.FC<{
     },
   };
 
-  const listener = useStableListener((dpoint) => {
-    if (splitXAxisLabel(dpoint)) return;
-    if (alignYAxisLabel(dpoint)) return;
-    if (dpoint.type !== 'bar') {
-      return;
-    }
-
-    if (props.selectedSegment && props.selectedSegment.index !== dpoint.index) {
-      // Fade the bars of the buckets that are not selected so the selected
-      // bucket stands out, while leaving the selected bars at their natural
-      // width and per-account color.
-      dpoint.element.addClass('ct-bar-faded');
-    }
-
-    if (props.selectedSegment?.index === dpoint.index) {
-      // The value labels are only shown for the selected date, where one is
-      // drawn for each account's bar so every account's contribution is
-      // visible. The label is centered over the middle of its bar segment so
-      // that, with the bars stacked, lower segments' labels are not hidden
-      // behind the segment above them. A zero bar means there were no
-      // transactions, so we leave it unlabeled.
-      const value = dpoint.value.y;
-      if (value !== 0) {
-        const label = new Chartist.Svg(
-          'text',
-          {
-            x: dpoint.x1,
-            y: (dpoint.y1 + dpoint.y2) / 2,
-            'text-anchor': 'middle',
-            'dominant-baseline': 'middle',
-          },
-          'ct-bar-label',
-        );
-        label.text(formatChartValue(value, props.currencySymbol));
-        dpoint.group.append(label);
-      }
-    }
-    const node = dpoint.element.getNode();
-    node.addEventListener('click', () => {
-      if (props.selectedSegment?.index === dpoint.index) {
-        props.setSelectedSegment(null);
+  const listener = useStableListener({
+    created: yAxis.onCreated,
+    draw: (dpoint) => {
+      if (splitXAxisLabel(dpoint)) return;
+      if (alignYAxisLabel(dpoint)) return;
+      if (dpoint.type !== 'bar') {
         return;
       }
-      // A bar represents the change over the interval ending at its bucket. For
-      // the first bar that interval starts at the (synthetic) bucket before the
-      // range, otherwise at the previous bucket.
-      const previousBoundary =
-        dpoint.index > 0
-          ? window.moment(props.dateBuckets[dpoint.index - 1])
-          : window.moment(bucketBefore);
-      props.setSelectedSegment(
-        makeChartSegment(
-          props.dateBuckets,
-          dpoint.index,
-          previousBoundary,
-          dpoint.value.y,
-          props.interval,
-        ),
-      );
-    });
+
+      if (
+        props.selectedSegment &&
+        props.selectedSegment.index !== dpoint.index
+      ) {
+        // Fade the bars of the buckets that are not selected so the selected
+        // bucket stands out, while leaving the selected bars at their natural
+        // width and per-account color.
+        dpoint.element.addClass('ct-bar-faded');
+      }
+
+      if (props.selectedSegment?.index === dpoint.index) {
+        // The value labels are only shown for the selected date, where one is
+        // drawn for each account's bar so every account's contribution is
+        // visible. The label is centered over the middle of its bar segment so
+        // that, with the bars stacked, lower segments' labels are not hidden
+        // behind the segment above them. A zero bar means there were no
+        // transactions, so we leave it unlabeled.
+        const value = dpoint.value.y;
+        if (value !== 0) {
+          const label = new Chartist.Svg(
+            'text',
+            {
+              x: dpoint.x1,
+              y: (dpoint.y1 + dpoint.y2) / 2,
+              'text-anchor': 'middle',
+              'dominant-baseline': 'middle',
+            },
+            'ct-bar-label',
+          );
+          label.text(formatChartValue(value, props.currencySymbol));
+          dpoint.group.append(label);
+        }
+      }
+      const node = dpoint.element.getNode();
+      node.addEventListener('click', () => {
+        if (props.selectedSegment?.index === dpoint.index) {
+          props.setSelectedSegment(null);
+          return;
+        }
+        // A bar represents the change over the interval ending at its bucket.
+        // For the first bar that interval starts at the (synthetic) bucket
+        // before the range, otherwise at the previous bucket.
+        const previousBoundary =
+          dpoint.index > 0
+            ? window.moment(props.dateBuckets[dpoint.index - 1])
+            : window.moment(bucketBefore);
+        props.setSelectedSegment(
+          makeChartSegment(
+            props.dateBuckets,
+            dpoint.index,
+            previousBoundary,
+            dpoint.value.y,
+            props.interval,
+          ),
+        );
+      });
+    },
   });
 
   return (

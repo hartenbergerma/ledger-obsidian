@@ -1,7 +1,9 @@
 import {
+  alignYAxisLabel,
   formatChartValue,
   formatExactValue,
   makeChartSegment,
+  makeStartingBalanceSegment,
 } from '../src/ui/chartInteraction';
 import * as moment from 'moment';
 
@@ -64,6 +66,85 @@ describe('makeChartSegment()', () => {
     const prev = window.moment('2026-02-01');
     makeChartSegment(buckets, 2, prev, 0, 'month');
     expect(prev.format('YYYY-MM-DD')).toEqual('2026-02-01');
+  });
+});
+
+describe('makeStartingBalanceSegment()', () => {
+  test('labels the first point as the starting balance on its date', () => {
+    const segment = makeStartingBalanceSegment('2025-08-21', 1500);
+    expect(segment.index).toEqual(0);
+    expect(segment.label).toEqual('Starting balance (21.08.25)');
+    expect(segment.value).toEqual(1500);
+  });
+
+  test('filters transactions to just the opening day', () => {
+    const segment = makeStartingBalanceSegment('2025-08-21', 0);
+    expect(segment.filterStart.format('YYYY-MM-DD')).toEqual('2025-08-21');
+    expect(segment.filterEnd.format('YYYY-MM-DD')).toEqual('2025-08-21');
+  });
+});
+
+describe('alignYAxisLabel()', () => {
+  const makeForeignObjectLabel = (
+    y: number,
+    height: number,
+  ): { dpoint: any; el: Element; content: HTMLElement } => {
+    const el = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'foreignObject',
+    );
+    const content = document.createElement('span');
+    content.textContent = '€1.5k';
+    el.appendChild(content);
+    return {
+      dpoint: {
+        type: 'label',
+        axis: { units: { pos: 'y' } },
+        element: { getNode: () => el },
+        y,
+        height,
+      },
+      el,
+      content,
+    };
+  };
+
+  test('ignores draw events which are not y-axis labels', () => {
+    expect(alignYAxisLabel({ type: 'point' })).toBeFalsy();
+    expect(
+      alignYAxisLabel({ type: 'label', axis: { units: { pos: 'x' } } }),
+    ).toBeFalsy();
+  });
+
+  test('re-anchors the label box as a fixed-height strip centered on the tick', () => {
+    // Chartist places the box with its bottom edge on the tick (here y=100+80=180).
+    const { dpoint, el } = makeForeignObjectLabel(100, 80);
+    expect(alignYAxisLabel(dpoint)).toBeTruthy();
+    expect(el.getAttribute('height')).toEqual('20');
+    expect(el.getAttribute('y')).toEqual('170'); // 180 - 20/2
+  });
+
+  test('right-aligns and vertically centers the label content', () => {
+    const { dpoint, content } = makeForeignObjectLabel(100, 80);
+    alignYAxisLabel(dpoint);
+    expect(content.style.display).toEqual('flex');
+    expect(content.style.justifyContent).toEqual('flex-end');
+    expect(content.style.alignItems).toEqual('center');
+    expect(content.style.whiteSpace).toEqual('nowrap');
+  });
+
+  test('anchors plain SVG text labels at the end, centered on the tick', () => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    const dpoint = {
+      type: 'label',
+      axis: { units: { pos: 'y' } },
+      element: { getNode: () => el },
+      y: 180,
+      height: 80,
+    };
+    expect(alignYAxisLabel(dpoint)).toBeTruthy();
+    expect(el.getAttribute('text-anchor')).toEqual('end');
+    expect(el.getAttribute('dy')).toEqual('0.32em');
   });
 });
 

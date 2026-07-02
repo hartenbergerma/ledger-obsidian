@@ -48,6 +48,30 @@ export const formatSegmentLabel = (
 };
 
 /**
+ * makeStartingBalanceSegment builds the ChartSegment for the first point of a
+ * balance line chart. That point does not represent a full interval — it sits
+ * wherever the selected date range (or the recorded data) begins, which for
+ * week/month intervals is usually not a calendar boundary. Labeling it like
+ * the other points would produce a degenerate range such as "21.08.-21.08.25",
+ * so it is presented as the starting balance on that date instead. This holds
+ * for every date range mode (last month, last year, all time, custom). The
+ * transaction filter covers just that opening day.
+ */
+export const makeStartingBalanceSegment = (
+  bucket: string,
+  value: number,
+): ChartSegment => {
+  const date = window.moment(bucket);
+  return {
+    index: 0,
+    filterStart: date,
+    filterEnd: date.clone(),
+    value,
+    label: `Starting balance (${date.format('DD.MM.YY')})`,
+  };
+};
+
+/**
  * makeChartSegment builds a ChartSegment for the bucket at the provided index.
  * The transactions belonging to the segment are those which occurred strictly
  * after the previous boundary, up to and including the bucket date. This means
@@ -84,18 +108,25 @@ export const makeChartSegment = (
 };
 
 /**
- * useStableListener wraps a Chartist `draw` event handler so that the object
- * passed to react-chartist keeps a stable identity (react-chartist only binds
- * the listener once, when the chart is created) while always invoking the most
- * recent version of the handler. Without this, the handler would capture stale
- * props/state from the render in which the chart was first created.
+ * useStableListener wraps Chartist event handlers so that the object passed to
+ * react-chartist keeps a stable identity (react-chartist only binds the
+ * listeners once, when the chart is created) while always invoking the most
+ * recent version of each handler. Without this, the handlers would capture
+ * stale props/state from the render in which the chart was first created.
  */
-export const useStableListener = (
-  draw: (data: any) => void,
-): { draw: (data: any) => void } => {
-  const ref = React.useRef(draw);
-  ref.current = draw;
-  return React.useMemo(() => ({ draw: (data: any) => ref.current(data) }), []);
+export const useStableListener = (handlers: {
+  draw: (data: any) => void;
+  created?: (data: any) => void;
+}): { draw: (data: any) => void; created: (data: any) => void } => {
+  const ref = React.useRef(handlers);
+  ref.current = handlers;
+  return React.useMemo(
+    () => ({
+      draw: (data: any) => ref.current.draw(data),
+      created: (data: any) => ref.current.created?.(data),
+    }),
+    [],
+  );
 };
 
 /**
@@ -188,21 +219,30 @@ export const splitXAxisLabel = (dpoint: any): boolean => {
   return false;
 };
 
+/** Height of the re-anchored y-axis label box, centered on its tick. */
+const Y_LABEL_HEIGHT = 20;
+
 /**
- * alignYAxisLabel intercepts a Chartist y-axis label draw event and forces the
- * label to be right-aligned so it sits in the gutter to the left of the plot
- * area, flush against (but not overlapping) the chart.
+ * alignYAxisLabel intercepts a Chartist y-axis label draw event and fixes the
+ * label's placement so it is vertically centered on its tick and right-aligned
+ * in the gutter to the left of the plot area.
  *
- * Chartist already lays the label out correctly: it reserves a gutter of
- * `axisY.offset` pixels and places each label in a box whose right edge sits
- * ~10px left of the plot. The label is supposed to be right-aligned within that
- * box via Chartist's shipped `.ct-label.ct-vertical.ct-start` CSS
- * (text-align:right / justify-content:flex-end / text-anchor:end). However, in
+ * Vertical: Chartist hands each y-axis label a box whose BOTTOM edge sits on
+ * the tick and whose height stretches all the way to the tick above (and an
+ * arbitrary 30px for the topmost label). Any CSS alignment within that box
+ * therefore lands the text somewhere between ticks — by a different distance
+ * per label. The box is re-anchored here as a fixed-height strip centered on
+ * the tick so the text always lines up with its grid line.
+ *
+ * Horizontal: the box's right edge sits 10px left of the plot, and the label
+ * is supposed to be right-aligned within it by Chartist's shipped CSS. In
  * Obsidian that rule can be overridden by theme or core CSS, leaving the label
- * left-aligned so its text spills rightward into the plot area. Re-applying the
- * alignment as inline styles here wins over any stylesheet and restores the
- * intended layout regardless of the active theme. Returns true when the event
- * was a y-axis label so callers can short-circuit further processing.
+ * left-aligned so it spills rightward into the plot (the foreignObject is
+ * created with overflow:visible). Re-applying the alignment as inline styles
+ * restores the intended layout regardless of the active theme.
+ *
+ * Returns true when the event was a y-axis label so callers can short-circuit
+ * further processing.
  */
 export const alignYAxisLabel = (dpoint: any): boolean => {
   if (dpoint.type !== 'label') return false;
@@ -212,11 +252,19 @@ export const alignYAxisLabel = (dpoint: any): boolean => {
   const nodeName = el.nodeName.toLowerCase();
 
   if (nodeName === 'foreignobject') {
+    // Center a fixed-height box on the tick (which is at the bottom edge of
+    // the box Chartist created).
+    const tickY = dpoint.y + dpoint.height;
+    el.setAttribute('y', String(tickY - Y_LABEL_HEIGHT / 2));
+    el.setAttribute('height', String(Y_LABEL_HEIGHT));
+
     // The label content is the <span> child of the foreignObject. Right-align
     // it within its (offset-wide) box so it hugs the left edge of the plot.
     const content = el.firstElementChild as HTMLElement | null;
     if (content) {
+      content.style.height = `${Y_LABEL_HEIGHT}px`;
       content.style.display = 'flex';
+      content.style.alignItems = 'center';
       content.style.justifyContent = 'flex-end';
       content.style.textAlign = 'right';
       content.style.whiteSpace = 'nowrap';
@@ -225,12 +273,82 @@ export const alignYAxisLabel = (dpoint: any): boolean => {
   }
 
   if (nodeName === 'text') {
-    // Plain SVG <text>: anchor at the end so the text grows left from its x.
+    // Plain SVG <text>: anchor at the end so the text grows left from its x,
+    // and shift the baseline down so the text centers on the tick instead of
+    // sitting on top of it.
     el.setAttribute('text-anchor', 'end');
+    el.setAttribute('dy', '0.32em');
     return true;
   }
 
   return false;
+};
+
+/**
+ * useYAxisOffset adapts the width of the y-axis label gutter to the labels
+ * actually rendered.
+ *
+ * Chartist reserves a fixed-width gutter (`axisY.offset`) left of the plot and
+ * gives each label a box 10px narrower than it. With a hardcoded offset, wide
+ * labels (e.g. "-€12.5k") overflow into the plot area, while narrow labels
+ * leave the chart needlessly indented. This hook measures the rendered labels
+ * on every `created` event and feeds the exact required gutter width back into
+ * the chart options, so the labels always fit just left of the plot and the
+ * plot sits as far left as possible. Label widths do not depend on the gutter
+ * width, so this converges after at most one re-render.
+ */
+export const useYAxisOffset = (): {
+  offset: number;
+  onCreated: (data: any) => void;
+} => {
+  const [offset, setOffset] = React.useState(50);
+  const offsetRef = React.useRef(offset);
+  offsetRef.current = offset;
+  const mountedRef = React.useRef(true);
+  React.useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
+
+  const onCreated = React.useCallback((data: any) => {
+    const svg: SVGElement | undefined = data.svg?.getNode?.();
+    if (!svg) return;
+
+    let maxWidth = 0;
+    svg.querySelectorAll('.ct-label.ct-vertical').forEach((label) => {
+      let width = 0;
+      if (label instanceof SVGGraphicsElement) {
+        width = label.getBBox().width;
+      } else {
+        // HTML <span> inside a foreignObject: measure the text itself rather
+        // than the span, whose width is fixed to the current gutter width.
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        width = range.getBoundingClientRect().width;
+      }
+      maxWidth = Math.max(maxWidth, width);
+    });
+    if (maxWidth <= 0) return; // Chart not attached/visible; nothing to measure.
+
+    // 10px is the gap Chartist keeps between the label box and the plot; add a
+    // couple of pixels of slack against subpixel rounding.
+    const required = Math.ceil(maxWidth) + 12;
+    if (required !== offsetRef.current) {
+      // Chartist emits 'created' while still inside its initialization
+      // timeout, and chart.update() calls made during that window (as the
+      // re-render would) are silently ignored. Defer the state update one tick
+      // so the chart is ready to pick it up.
+      window.setTimeout(() => {
+        if (mountedRef.current && required !== offsetRef.current) {
+          setOffset(required);
+        }
+      }, 0);
+    }
+  }, []);
+
+  return { offset, onCreated };
 };
 
 /**

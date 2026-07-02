@@ -12,8 +12,10 @@ import {
   formatChartValue,
   formatExactValue,
   makeChartSegment,
+  makeStartingBalanceSegment,
   splitXAxisLabel,
   useStableListener,
+  useYAxisOffset,
 } from './chartInteraction';
 import Chartist, { ILineChartOptions } from 'chartist';
 import { union } from 'lodash';
@@ -149,16 +151,17 @@ export const NetWorthVisualization: React.FC<{
   const low = props.startDate.valueOf();
   const high = Math.max(props.endDate.valueOf(), low + MS_PER_DAY);
 
+  const yAxis = useYAxisOffset();
   const options: ILineChartOptions = {
     height: '300px',
     width: '100%',
     showArea: false,
     showPoint: true,
     axisY: {
-      // Compact labels (e.g. "€12k") let us keep a narrower gutter.
+      // Compact labels (e.g. "€12k") keep the measured gutter narrow.
       labelInterpolationFnc: (value: number) =>
         formatChartValue(value, props.currencySymbol),
-      offset: 50,
+      offset: yAxis.offset,
     },
     axisX: {
       type: Chartist.FixedScaleAxis,
@@ -172,45 +175,51 @@ export const NetWorthVisualization: React.FC<{
     } as any,
   };
 
-  const listener = useStableListener((dpoint) => {
-    if (splitXAxisLabel(dpoint)) return;
-    if (alignYAxisLabel(dpoint)) return;
-    if (dpoint.type !== 'point') {
-      return;
-    }
-    if (props.selectedSegment?.index === dpoint.index) {
-      dpoint.element.addClass('ct-point-selected');
-      // Show the exact value above the selected node, on the graph itself.
-      const label = new Chartist.Svg(
-        'text',
-        { x: dpoint.x, y: dpoint.y - 12, 'text-anchor': 'middle' },
-        'ct-point-label',
-      );
-      label.text(formatExactValue(dpoint.value.y, props.currencySymbol));
-      dpoint.group.append(label);
-    }
-    const node = dpoint.element.getNode();
-    node.addEventListener('click', () => {
-      if (props.selectedSegment?.index === dpoint.index) {
-        props.setSelectedSegment(null);
+  const listener = useStableListener({
+    created: yAxis.onCreated,
+    draw: (dpoint) => {
+      if (splitXAxisLabel(dpoint)) return;
+      if (alignYAxisLabel(dpoint)) return;
+      if (dpoint.type !== 'point') {
         return;
       }
-      // The first point has no preceding bucket within the range, so use the
-      // day before so that selecting it shows transactions on that opening day.
-      const previousBoundary =
-        dpoint.index > 0
-          ? window.moment(visibleBuckets[dpoint.index - 1])
-          : window.moment(visibleBuckets[0]).subtract(1, 'day');
-      props.setSelectedSegment(
-        makeChartSegment(
-          visibleBuckets,
-          dpoint.index,
-          previousBoundary,
-          dpoint.value.y,
-          props.interval,
-        ),
-      );
-    });
+      if (props.selectedSegment?.index === dpoint.index) {
+        dpoint.element.addClass('ct-point-selected');
+        // Show the exact value above the selected node, on the graph itself.
+        const label = new Chartist.Svg(
+          'text',
+          { x: dpoint.x, y: dpoint.y - 12, 'text-anchor': 'middle' },
+          'ct-point-label',
+        );
+        label.text(formatExactValue(dpoint.value.y, props.currencySymbol));
+        dpoint.group.append(label);
+      }
+      const node = dpoint.element.getNode();
+      node.addEventListener('click', () => {
+        if (props.selectedSegment?.index === dpoint.index) {
+          props.setSelectedSegment(null);
+          return;
+        }
+        // The first point does not span a full interval — it sits wherever the
+        // date range (or the recorded data) begins — so it is presented as the
+        // starting balance rather than as a (possibly degenerate) date range.
+        if (dpoint.index === 0) {
+          props.setSelectedSegment(
+            makeStartingBalanceSegment(visibleBuckets[0], dpoint.value.y),
+          );
+          return;
+        }
+        props.setSelectedSegment(
+          makeChartSegment(
+            visibleBuckets,
+            dpoint.index,
+            window.moment(visibleBuckets[dpoint.index - 1]),
+            dpoint.value.y,
+            props.interval,
+          ),
+        );
+      });
+    },
   });
 
   return (
@@ -220,7 +229,17 @@ export const NetWorthVisualization: React.FC<{
         <i>Assets minus liabilities</i>
       </Heading>
 
-      <Chart>
+      <Chart
+        onClick={(e) => {
+          // Clicking a point toggles its own selection (handled on the element
+          // itself); a click on any empty part of the chart clears it.
+          const target = e.target as Element;
+          if (target.closest('.ct-point, .ct-point-label')) {
+            return;
+          }
+          props.setSelectedSegment(null);
+        }}
+      >
         <ChartistGraph
           data={data}
           options={options}
