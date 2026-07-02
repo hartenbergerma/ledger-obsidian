@@ -1,6 +1,6 @@
 import {
   makeBalanceData,
-  makeDeltaData,
+  makePeriodDeltaData,
   removeDuplicateAccounts,
 } from '../balance-utils';
 import {
@@ -8,6 +8,7 @@ import {
   makeAxisTicks,
   makeBucketNames,
   makeChartLabelFormatter,
+  makeIntervalPeriods,
 } from '../date-utils';
 import {
   alignYAxisLabel,
@@ -15,6 +16,7 @@ import {
   formatChartValue,
   formatExactValue,
   makeChartSegment,
+  makePeriodSegment,
   makeStartingBalanceSegment,
   splitXAxisLabel,
   useStableListener,
@@ -180,8 +182,8 @@ export const AccountVisualization: React.FC<{
         dailyAccountBalanceMap={props.dailyAccountBalanceMap}
         allAccounts={props.allAccounts}
         accounts={filteredAccounts}
-        dateBuckets={dateBuckets}
         startDate={props.startDate}
+        endDate={props.endDate}
         interval={props.interval}
         currencySymbol={props.currencySymbol}
         selectedSegment={props.selectedSegment}
@@ -366,25 +368,28 @@ const DeltaVisualization: React.FC<{
   dailyAccountBalanceMap: Map<string, Map<string, number>>;
   allAccounts: string[];
   accounts: string[];
-  dateBuckets: string[];
   startDate: Moment;
+  endDate: Moment;
   interval: Interval;
   currencySymbol: string;
   selectedSegment: ChartSegment | null;
   setSelectedSegment: (segment: ChartSegment | null) => void;
 }> = (props): JSX.Element => {
-  const bucketBefore = props.startDate
-    .clone()
-    .subtract(1, props.interval)
-    .format('YYYY-MM-DD');
+  // Each bar covers exactly one calendar-aligned period (clipped to the date
+  // range at both ends) and is labeled with the period it covers, so e.g. the
+  // bar with September's profit and loss sits centered on the September tick.
+  const periods = makeIntervalPeriods(
+    props.interval,
+    props.startDate,
+    props.endDate,
+  );
 
   const data = {
-    labels: props.dateBuckets,
+    labels: periods.map((period) => period.start.format('YYYY-MM-DD')),
     series: props.accounts.map((account) =>
-      makeDeltaData(
+      makePeriodDeltaData(
         props.dailyAccountBalanceMap,
-        bucketBefore,
-        props.dateBuckets,
+        periods,
         account,
         props.allAccounts,
       ),
@@ -407,7 +412,7 @@ const DeltaVisualization: React.FC<{
     axisX: {
       labelInterpolationFnc: makeChartLabelFormatter(
         props.interval,
-        props.dateBuckets.length,
+        periods.length,
       ),
     },
   };
@@ -460,18 +465,10 @@ const DeltaVisualization: React.FC<{
           props.setSelectedSegment(null);
           return;
         }
-        // A bar represents the change over the interval ending at its bucket.
-        // For the first bar that interval starts at the (synthetic) bucket
-        // before the range, otherwise at the previous bucket.
-        const previousBoundary =
-          dpoint.index > 0
-            ? window.moment(props.dateBuckets[dpoint.index - 1])
-            : window.moment(bucketBefore);
         props.setSelectedSegment(
-          makeChartSegment(
-            props.dateBuckets,
+          makePeriodSegment(
             dpoint.index,
-            previousBoundary,
+            periods[dpoint.index],
             dpoint.value.y,
             props.interval,
           ),

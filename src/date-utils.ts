@@ -123,6 +123,47 @@ export const makeBucketNames = (
 };
 
 /**
+ * An IntervalPeriod is one calendar-aligned slice of a date range: a single
+ * day, an ISO week (Monday–Sunday) or a calendar month, clipped to the range
+ * at both ends.
+ */
+export interface IntervalPeriod {
+  /** Inclusive first day of the period. */
+  start: Moment;
+  /** Inclusive last day of the period. */
+  end: Moment;
+}
+
+/**
+ * makeIntervalPeriods splits the provided date range into calendar-aligned
+ * periods at the provided interval: one entry per day, ISO week (Mon–Sun), or
+ * calendar month overlapping the range. The first and last periods are clipped
+ * to the range, so e.g. a range starting on the 21st begins with a partial
+ * month covering the 21st through the end of that month. Used by the
+ * profit-and-loss chart, where each bar represents the change over exactly one
+ * period and sits over that period's own axis label.
+ */
+export const makeIntervalPeriods = (
+  interval: Interval,
+  startDate: Moment,
+  endDate: Moment,
+): IntervalPeriod[] => {
+  const unit = interval === 'week' ? 'isoWeek' : interval;
+  const periods: IntervalPeriod[] = [];
+  let cursor = startDate.clone().startOf('day');
+  const last = endDate.clone().startOf('day');
+  while (cursor.isSameOrBefore(last)) {
+    const end = window.moment.min(
+      cursor.clone().endOf(unit).startOf('day'),
+      last.clone(),
+    );
+    periods.push({ start: cursor, end });
+    cursor = end.clone().add(1, 'day');
+  }
+  return periods;
+};
+
+/**
  * makeAxisTicks returns the x-axis tick positions (as millisecond timestamps)
  * for a time-based chart axis. The data points are positioned by their actual
  * date, so the ticks are placed at meaningful calendar boundaries rather than

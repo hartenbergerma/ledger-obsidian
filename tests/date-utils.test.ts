@@ -4,6 +4,7 @@ import {
   makeAxisTicks,
   makeBucketNames,
   makeChartLabelFormatter,
+  makeIntervalPeriods,
   resolveDateRange,
 } from '../src/date-utils';
 import { EnhancedTransaction, FileBlock } from '../src/parser';
@@ -194,6 +195,78 @@ describe('makeBucketNames()', () => {
   });
 });
 
+describe('makeIntervalPeriods()', () => {
+  const fmt = (
+    periods: { start: moment.Moment; end: moment.Moment }[],
+  ): string[][] =>
+    periods.map((p) => [
+      p.start.format('YYYY-MM-DD'),
+      p.end.format('YYYY-MM-DD'),
+    ]);
+
+  test('month periods align to calendar months, clipped to the range', () => {
+    const periods = makeIntervalPeriods(
+      'month',
+      moment('2025-08-21'),
+      moment('2025-11-10'),
+    );
+    expect(fmt(periods)).toEqual([
+      ['2025-08-21', '2025-08-31'],
+      ['2025-09-01', '2025-09-30'],
+      ['2025-10-01', '2025-10-31'],
+      ['2025-11-01', '2025-11-10'],
+    ]);
+  });
+
+  test('a range aligned to month boundaries has no partial periods', () => {
+    const periods = makeIntervalPeriods(
+      'month',
+      moment('2025-09-01'),
+      moment('2025-10-31'),
+    );
+    expect(fmt(periods)).toEqual([
+      ['2025-09-01', '2025-09-30'],
+      ['2025-10-01', '2025-10-31'],
+    ]);
+  });
+
+  test('week periods align to ISO weeks (Mon-Sun), clipped to the range', () => {
+    // Dec 1 2021 is a Wednesday; Dec 16 is a Thursday.
+    const periods = makeIntervalPeriods(
+      'week',
+      moment('2021-12-01'),
+      moment('2021-12-16'),
+    );
+    expect(fmt(periods)).toEqual([
+      ['2021-12-01', '2021-12-05'],
+      ['2021-12-06', '2021-12-12'],
+      ['2021-12-13', '2021-12-16'],
+    ]);
+  });
+
+  test('day periods cover each day individually', () => {
+    const periods = makeIntervalPeriods(
+      'day',
+      moment('2021-12-01'),
+      moment('2021-12-03'),
+    );
+    expect(fmt(periods)).toEqual([
+      ['2021-12-01', '2021-12-01'],
+      ['2021-12-02', '2021-12-02'],
+      ['2021-12-03', '2021-12-03'],
+    ]);
+  });
+
+  test('a single-day range produces a single period', () => {
+    const periods = makeIntervalPeriods(
+      'month',
+      moment('2025-08-21'),
+      moment('2025-08-21'),
+    );
+    expect(fmt(periods)).toEqual([['2025-08-21', '2025-08-21']]);
+  });
+});
+
 describe('makeAxisTicks()', () => {
   test('month ticks fall on the first of each month within the range', () => {
     const start = moment('2025-10-15');
@@ -251,7 +324,12 @@ describe('makeAxisTicks()', () => {
     const ticks = makeAxisTicks('week', start, end, buckets).map((t) =>
       moment(t).format('YYYY-MM-DD'),
     );
-    expect(ticks).toEqual(['2021-11-01', '2021-11-08', '2021-11-15', '2021-11-22']);
+    expect(ticks).toEqual([
+      '2021-11-01',
+      '2021-11-08',
+      '2021-11-15',
+      '2021-11-22',
+    ]);
   });
 });
 

@@ -1,3 +1,4 @@
+import { IntervalPeriod } from './date-utils';
 import { getWithDefault } from './generic-utils';
 import { EnhancedTransaction } from './parser';
 import { Moment } from 'moment';
@@ -66,25 +67,29 @@ export const makeBalanceData = (
 };
 
 /**
- * makeDeltaData creates a list of data points representing the change in
- * balance of an account between the provided buckets.
+ * makePeriodDeltaData creates one data point per period, representing the
+ * change in balance of an account over exactly that period (inclusive of both
+ * endpoints): the balance on the period's last day minus the balance on the
+ * day before the period begins.
  */
-export const makeDeltaData = (
+export const makePeriodDeltaData = (
   dailyAccountBalanceMap: Map<string, Map<string, number>>,
-  bucketBefore: string,
-  bucketNames: string[],
+  periods: IntervalPeriod[],
   account: string,
   allAccounts: string[],
 ): ChartData => {
   const accounts = [...findChildAccounts(account, allAccounts), account];
-  return bucketNames.map((bucket, i) => {
-    const prevBucket = i === 0 ? bucketBefore : bucketNames[i - 1];
-    const accountBalances = dailyAccountBalanceMap.get(bucket);
-    const prevAccountBalances = dailyAccountBalanceMap.get(prevBucket);
+  return periods.map(({ start, end }) => {
+    const accountBalances = dailyAccountBalanceMap.get(
+      end.format('YYYY-MM-DD'),
+    );
+    const prevAccountBalances = dailyAccountBalanceMap.get(
+      start.clone().subtract(1, 'day').format('YYYY-MM-DD'),
+    );
 
-    // Both buckets before any data → gap in the chart.
+    // Both dates before any data → gap in the chart.
     if (!accountBalances && !prevAccountBalances) {
-      return { x: bucket, y: null };
+      return { x: start.format('YYYY-MM-DD'), y: null };
     }
 
     const balance = accounts.reduce((prev, currentAccount) => {
@@ -93,7 +98,7 @@ export const makeDeltaData = (
       return b2 - b1 + prev;
     }, 0);
 
-    return { x: bucket, y: balance };
+    return { x: start.format('YYYY-MM-DD'), y: balance };
   });
 };
 

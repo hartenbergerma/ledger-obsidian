@@ -4,7 +4,7 @@ import {
   makeBalanceData,
   makeDailyAccountBalanceChangeMap,
   makeDailyBalanceMap,
-  makeDeltaData,
+  makePeriodDeltaData,
   removeDuplicateAccounts,
 } from '../src/balance-utils';
 import { EnhancedTransaction, FileBlock } from '../src/parser';
@@ -402,12 +402,17 @@ describe('make account visualization data', () => {
       ]);
     });
   });
-  describe('makeDeltaData()', () => {
+  describe('makePeriodDeltaData()', () => {
+    // One single-day period per bucket date, mirroring a "day" interval.
+    const periods = buckets.map((day) => ({
+      start: moment(day),
+      end: moment(day),
+    }));
+
     test('When there is no child account', () => {
-      const result = makeDeltaData(
+      const result = makePeriodDeltaData(
         balanceMap,
-        '2021-12-13',
-        buckets,
+        periods,
         'Expenses:Food:Grocery',
         allAccounts,
       );
@@ -420,10 +425,9 @@ describe('make account visualization data', () => {
     });
 
     test('When there is a child account', () => {
-      const result = makeDeltaData(
+      const result = makePeriodDeltaData(
         balanceMap,
-        '2021-12-13',
-        buckets,
+        periods,
         'Expenses:Food',
         allAccounts,
       );
@@ -433,6 +437,27 @@ describe('make account visualization data', () => {
         { x: '2021-12-16', y: 130 },
         { x: '2021-12-17', y: 0 },
       ]);
+    });
+
+    test('spanning multiple days, inclusive of both period endpoints', () => {
+      const result = makePeriodDeltaData(
+        balanceMap,
+        [{ start: moment('2021-12-15'), end: moment('2021-12-17') }],
+        'Expenses:Food',
+        allAccounts,
+      );
+      // Balance on the 17th (150) minus balance on the 14th (20).
+      expect(result).toEqual([{ x: '2021-12-15', y: 130 }]);
+    });
+
+    test('periods entirely before any data produce a gap', () => {
+      const result = makePeriodDeltaData(
+        balanceMap,
+        [{ start: moment('2021-12-01'), end: moment('2021-12-02') }],
+        'Expenses:Food',
+        allAccounts,
+      );
+      expect(result).toEqual([{ x: '2021-12-01', y: null }]);
     });
   });
 });

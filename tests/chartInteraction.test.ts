@@ -3,6 +3,7 @@ import {
   formatChartValue,
   formatExactValue,
   makeChartSegment,
+  makePeriodSegment,
   makeStartingBalanceSegment,
 } from '../src/ui/chartInteraction';
 import * as moment from 'moment';
@@ -66,6 +67,52 @@ describe('makeChartSegment()', () => {
     const prev = window.moment('2026-02-01');
     makeChartSegment(buckets, 2, prev, 0, 'month');
     expect(prev.format('YYYY-MM-DD')).toEqual('2026-02-01');
+  });
+});
+
+describe('makePeriodSegment()', () => {
+  test('labels a full calendar month period with the month name', () => {
+    const segment = makePeriodSegment(
+      2,
+      { start: window.moment('2025-09-01'), end: window.moment('2025-09-30') },
+      1234,
+      'month',
+    );
+    expect(segment.index).toEqual(2);
+    expect(segment.label).toEqual('September (01.09.-30.09.25)');
+    expect(segment.filterStart.format('YYYY-MM-DD')).toEqual('2025-09-01');
+    expect(segment.filterEnd.format('YYYY-MM-DD')).toEqual('2025-09-30');
+    expect(segment.value).toEqual(1234);
+  });
+
+  test('labels a clipped first month period with its partial range', () => {
+    const segment = makePeriodSegment(
+      0,
+      { start: window.moment('2025-08-21'), end: window.moment('2025-08-31') },
+      0,
+      'month',
+    );
+    expect(segment.label).toEqual('August (21.08.-31.08.25)');
+  });
+
+  test('labels a week period with its ISO calendar week', () => {
+    const segment = makePeriodSegment(
+      1,
+      { start: window.moment('2026-03-23'), end: window.moment('2026-03-29') },
+      0,
+      'week',
+    );
+    expect(segment.label).toEqual('KW13 (23.03.-29.03.26)');
+  });
+
+  test('does not share moments with the provided period', () => {
+    const period = {
+      start: window.moment('2025-09-01'),
+      end: window.moment('2025-09-30'),
+    };
+    const segment = makePeriodSegment(0, period, 0, 'month');
+    segment.filterStart.add(1, 'day');
+    expect(period.start.format('YYYY-MM-DD')).toEqual('2025-09-01');
   });
 });
 

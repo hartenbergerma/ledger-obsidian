@@ -37,15 +37,16 @@ export class LedgerView extends TextFileView {
     this.redraw();
   }
 
-  public canAcceptExtension(extension: string): boolean {
-    // The dashboard is only ever shown for the single configured ledger file.
-    // Accept the .ledger extension and the configured file's own extension so
-    // the plugin can switch that file into this view (e.g. when it is a
-    // Markdown .md file). Do not accept unrelated extensions, so opening a file
-    // of a different type in this leaf lets Obsidian replace the view instead of
-    // reusing it.
-    const configuredExt = this.plugin.settings.ledgerFile.split('.').pop();
-    return extension === 'ledger' || extension === configuredExt;
+  public canAcceptExtension(): boolean {
+    // Never claim a file for this view based on its extension alone: an
+    // extension cannot identify the single configured ledger file, so
+    // accepting one here would make Obsidian reuse this view for ANY file
+    // sharing that extension — e.g. every Markdown file opened in this leaf
+    // while the dashboard is showing. The dashboard is only ever entered
+    // through explicit view-state swaps keyed to the configured file's path
+    // (the file-open handler and the "Open as Ledger file" menu item in
+    // main.ts), which do not consult this method.
+    return false;
   }
 
   public getViewType(): string {

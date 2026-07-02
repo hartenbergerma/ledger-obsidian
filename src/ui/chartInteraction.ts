@@ -1,4 +1,4 @@
-import { Interval } from '../date-utils';
+import { Interval, IntervalPeriod } from '../date-utils';
 import { Moment } from 'moment';
 import React from 'react';
 
@@ -106,6 +106,24 @@ export const makeChartSegment = (
     label: formatSegmentLabel(filterStart, filterEnd, interval),
   };
 };
+
+/**
+ * makePeriodSegment builds the ChartSegment for a profit-and-loss bar. Each
+ * bar covers exactly one calendar-aligned period (see makeIntervalPeriods), so
+ * the transaction filter matches the period bounds directly.
+ */
+export const makePeriodSegment = (
+  index: number,
+  period: IntervalPeriod,
+  value: number,
+  interval: Interval,
+): ChartSegment => ({
+  index,
+  filterStart: period.start.clone(),
+  filterEnd: period.end.clone(),
+  value,
+  label: formatSegmentLabel(period.start, period.end, interval),
+});
 
 /**
  * useStableListener wraps Chartist event handlers so that the object passed to

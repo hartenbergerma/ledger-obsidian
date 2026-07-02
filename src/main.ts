@@ -60,7 +60,11 @@ export default class LedgerPlugin extends Plugin {
 
     this.registerView(LedgerViewType, (leaf) => new LedgerView(leaf, this));
 
-    this.registerExtensions(['ledger'], LedgerViewType);
+    // Open .ledger files as plain text (Markdown editor) by default so they
+    // are viewable at all. The dashboard is reserved for the single configured
+    // ledger file, which the file-open handler below swaps into the Ledger
+    // view; files that merely share the extension are left as text.
+    this.registerExtensions(['ledger'], 'markdown');
 
     this.registerEvent(
       this.app.vault.on('modify', (file: TAbstractFile) => {
