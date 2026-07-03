@@ -110,6 +110,14 @@ export class RecurringAcceptModal extends Modal {
     dateInput.style.width = 'auto';
     dateInput.value = this.defaultDate;
 
+    // The due date of an overdue schedule can lie well in the past, so offer a
+    // one-click way to date the transaction to the day it is actually added.
+    const todayButton = dateSetting.createEl('button', { text: 'Today' });
+    todayButton.style.flex = '0 0 auto';
+    todayButton.addEventListener('click', () => {
+      dateInput.value = window.moment().format('YYYY-MM-DD');
+    });
+
     const buttonContainer = this.contentEl.createDiv({
       cls: 'modal-button-container',
     });
