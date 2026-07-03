@@ -12,6 +12,7 @@ import {
   filterByStartDate,
   filterByTag,
   filterTransactions,
+  formatDisplayDate,
   getTotal,
   getVisibleTransactionTags,
   RECURRING_TAG_FILTER,
@@ -330,7 +331,9 @@ export const MobileTransactionEntry: React.FC<{
               />
             ))}
           </span>
-          <span className="mobile-tx-date">{props.tx.value.date}</span>
+          <span className="mobile-tx-date">
+            {formatDisplayDate(props.tx.value.date)}
+          </span>
           <span className="mobile-tx-accounts">
             <span className="mobile-tx-from">{from} ➜</span>
             <span className="mobile-tx-to">{to}</span>
@@ -440,7 +443,7 @@ const buildTableRows = (
       if (nonCommentLines.length === 2) {
         // If there are only two lines, then this is a simple 'from->to' transaction
         return {
-          date: tx.value.date,
+          date: formatDisplayDate(tx.value.date),
           payee: tx.value.payee,
           tags: getVisibleTransactionTags(tx),
           recurring: isRecurringInstance(tx),
@@ -452,7 +455,7 @@ const buildTableRows = (
       }
       // Otherwise, there are multiple 'to' lines to consider
       return {
-        date: tx.value.date,
+        date: formatDisplayDate(tx.value.date),
         payee: tx.value.payee,
         tags: getVisibleTransactionTags(tx),
         recurring: isRecurringInstance(tx),

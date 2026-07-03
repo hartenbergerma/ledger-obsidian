@@ -795,7 +795,7 @@ export const EditTransaction: React.FC<{
               value: {
                 ...props.initialState.value,
                 payee: localPayee,
-                date: values.date.replace(/-/g, '/'),
+                date: values.date,
                 expenselines,
                 comment: markerComment,
               },
@@ -903,8 +903,9 @@ export const EditTransaction: React.FC<{
             type: 'tx',
             value: {
               payee: localPayee,
-              // TODO: This is not a ISO8601. Once reconciliation is added, remove this and reformat file.
-              date: values.date.replace(/-/g, '/'),
+              // The date input provides an ISO 8601 date (YYYY-MM-DD), which is
+              // written verbatim, matching recurring instances and the parser.
+              date: values.date,
               expenselines,
               check: effectiveInitial.value.check,
               comment,

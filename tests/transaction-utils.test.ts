@@ -7,6 +7,7 @@ import {
   filterByTag,
   filterTransactions,
   formatComment,
+  formatDisplayDate,
   formatTransaction,
   getAccountsForPayee,
   getCurrency,
@@ -111,6 +112,15 @@ describe('formatting a transaction into ledger', () => {
 
     const result = formatTransaction(tx, '$');
     expect(result).toEqual(expected);
+  });
+});
+
+describe('formatDisplayDate()', () => {
+  test('normalizes slash-separated dates to ISO', () => {
+    expect(formatDisplayDate('2021/04/20')).toEqual('2021-04-20');
+  });
+  test('leaves ISO dates unchanged', () => {
+    expect(formatDisplayDate('2021-04-20')).toEqual('2021-04-20');
   });
 });
 

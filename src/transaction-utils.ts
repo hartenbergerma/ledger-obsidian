@@ -109,6 +109,15 @@ export const getCurrency = (
 };
 
 /**
+ * formatDisplayDate normalizes a transaction date from the ledger file for
+ * display. The parser accepts both "-" and "/" as separators (and files
+ * written by older plugin versions used "/"), but everything shown in the UI
+ * uses the ISO format (YYYY-MM-DD).
+ */
+export const formatDisplayDate = (date: string): string =>
+  window.moment(date).format('YYYY-MM-DD');
+
+/**
  * firstDate returns the date of the earliest transaction.
  */
 export const firstDate = (txs: EnhancedTransaction[]): Moment =>

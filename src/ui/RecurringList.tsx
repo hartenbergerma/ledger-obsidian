@@ -312,11 +312,10 @@ export const RecurringList: React.FC<{
   settings: ISettings;
 }> = (props): JSX.Element | null => {
   const rows = useRecurringRows(props.txCache, props.settings);
-  // Only the next few upcoming schedules are shown by default; the rest are a
-  // "Show more" away. The rows are sorted by due date, so the slice keeps the
+  // Only the next few upcoming schedules are shown by default; "Show all"
+  // expands the rest. The rows are sorted by due date, so the slice keeps the
   // soonest ones.
-  const pageSize = 10;
-  const [visibleCount, setVisibleCount] = React.useState(pageSize);
+  const [visibleCount, setVisibleCount] = React.useState(10);
 
   if (rows.length === 0) {
     return null;
@@ -393,9 +392,9 @@ export const RecurringList: React.FC<{
       {rows.length > visibleCount ? (
         <button
           className="ledger-recurring-more"
-          onClick={() => setVisibleCount(visibleCount + pageSize)}
+          onClick={() => setVisibleCount(rows.length)}
         >
-          Show more
+          Show all
         </button>
       ) : null}
     </RecurringStyles>
@@ -413,10 +412,9 @@ export const MobileRecurringList: React.FC<{
 }> = (props): JSX.Element | null => {
   const rows = useRecurringRows(props.txCache, props.settings);
   // Mobile screens fit fewer entries, so start with a shorter list than the
-  // desktop table (which shows 10). The rows are sorted by due date, so the
-  // slice keeps the soonest ones.
-  const pageSize = 5;
-  const [visibleCount, setVisibleCount] = React.useState(pageSize);
+  // desktop table (which shows 10); "Show all" expands the rest. The rows are
+  // sorted by due date, so the slice keeps the soonest ones.
+  const [visibleCount, setVisibleCount] = React.useState(5);
 
   if (rows.length === 0) {
     return null;
@@ -482,9 +480,9 @@ export const MobileRecurringList: React.FC<{
       {rows.length > visibleCount ? (
         <button
           className="ledger-recurring-more"
-          onClick={() => setVisibleCount(visibleCount + pageSize)}
+          onClick={() => setVisibleCount(rows.length)}
         >
-          Show more
+          Show all
         </button>
       ) : null}
     </MobileRecurringStyles>

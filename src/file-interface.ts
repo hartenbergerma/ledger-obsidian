@@ -21,7 +21,11 @@ import {
   RecurringTransaction,
 } from './recurring';
 import type { ISettings } from './settings';
-import { formatTransaction, getTotal } from './transaction-utils';
+import {
+  formatDisplayDate,
+  formatTransaction,
+  getTotal,
+} from './transaction-utils';
 import type { MetadataCache, TFile, Vault } from 'obsidian';
 
 export class LedgerModifier {
@@ -146,7 +150,9 @@ export class LedgerModifier {
     new ConfirmModal(
       this.plugin.app,
       'Delete transaction',
-      `Are you sure you want to delete "${tx.value.payee}" from ${tx.value.date}? This cannot be undone.`,
+      `Are you sure you want to delete "${tx.value.payee}" from ${formatDisplayDate(
+        tx.value.date,
+      )}? This cannot be undone.`,
       'Delete',
       () => {
         this.deleteTransaction(tx);
