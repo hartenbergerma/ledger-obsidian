@@ -37,10 +37,6 @@ export default class LedgerPlugin extends Plugin {
   // plugins are initialized.
   private txCacheSubscriptions: ((txCache: TransactionCache) => void)[];
 
-  // A MutationObserver kept so the "ledger" badge survives the file explorer's
-  // virtualized re-rendering (items are added/removed as the list scrolls).
-  private fileExplorerObserver: MutationObserver | null = null;
-
   public async onload(): Promise<void> {
     console.log('ledger: Loading plugin v' + this.manifest.version);
 
@@ -82,16 +78,16 @@ export default class LedgerPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on('file-open', (file) => {
         this.maybeShowDashboard(file);
-        this.decorateFileExplorer();
       }),
     );
 
-    // The file explorer is re-decorated on layout changes (e.g. files added,
-    // renamed, or the explorer re-rendering) so the "ledger" badge stays on the
-    // configured file only.
+    // Editing the ledger file happens in the Markdown view's source mode.
+    // Switching that view to reading mode signals the user is done editing, so
+    // bring the dashboard back. Mode toggles do not fire file-open, but they do
+    // change the layout.
     this.registerEvent(
       this.app.workspace.on('layout-change', () => {
-        this.decorateFileExplorer();
+        this.maybeShowDashboardOnReadingMode();
       }),
     );
 
@@ -172,26 +168,17 @@ export default class LedgerPlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       this.updateTransactionCache();
-      this.setupFileExplorerObserver();
-      this.decorateFileExplorer();
     });
-  }
-
-  public onunload(): void {
-    this.fileExplorerObserver?.disconnect();
-    this.fileExplorerObserver = null;
   }
 
   /**
    * refreshLedgerFile is called when the configured ledger file path changes
-   * (e.g. from the settings tab). It reparses the new file and updates the file
-   * explorer decoration.
+   * (e.g. from the settings tab). It reparses the new file.
    */
   public readonly refreshLedgerFile = (): void => {
     this.updateTransactionCache().catch((e) =>
       console.error('ledger: failed to update the transaction cache', e),
     );
-    this.decorateFileExplorer();
   };
 
   /**
@@ -347,82 +334,29 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
     } as ViewState);
   };
 
-  private readonly setupFileExplorerObserver = (): void => {
-    try {
-      const container = document.querySelector('.nav-files-container');
-      if (!container || this.fileExplorerObserver) {
-        return;
-      }
-      let scheduled = false;
-      this.fileExplorerObserver = new MutationObserver(() => {
-        if (scheduled) {
-          return;
-        }
-        scheduled = true;
-        window.requestAnimationFrame(() => {
-          scheduled = false;
-          this.decorateFileExplorer();
-        });
-      });
-      this.fileExplorerObserver.observe(container, {
-        childList: true,
-        subtree: true,
-      });
-    } catch (e) {
-      console.error('ledger: failed to observe the file explorer', e);
-    }
-  };
-
   /**
-   * decorateFileExplorer labels the configured ledger file (whatever its
-   * extension) in the file explorer with a single native-style "ledger" tag,
-   * and hides the native extension tag from any other file that merely uses
-   * the .ledger extension. Exactly one "ledger" label appears, and only on the
-   * configured file: on the configured file itself the native extension tag is
-   * hidden so it does not compete with the plugin's tag, and the plugin's tag
-   * is a real .nav-file-tag element so it looks identical to Obsidian's own
-   * extension tags.
+   * maybeShowDashboardOnReadingMode brings the dashboard back when the
+   * configured ledger file is switched from editing to reading mode. The
+   * dashboard's pencil action opens the file as raw Markdown in source mode
+   * for editing; toggling that view to reading mode signals the user is done,
+   * and the dashboard is the file's reading view.
    */
-  private readonly decorateFileExplorer = (): void => {
-    try {
-      const configured = this.settings.ledgerFile;
-      document.querySelectorAll('.nav-file-title').forEach((el) => {
-        const path = el.getAttribute('data-path');
-        const isConfigured = path === configured;
-
-        const nativeTag = el.querySelector<HTMLElement>(
-          '.nav-file-tag:not(.ledger-file-tag)',
-        );
-        const pluginTag = el.querySelector<HTMLElement>(
-          '.nav-file-tag.ledger-file-tag',
-        );
-
-        if (isConfigured) {
-          if (nativeTag) {
-            nativeTag.style.display = 'none';
-          }
-          if (!pluginTag) {
-            const tag = document.createElement('div');
-            tag.className = 'nav-file-tag ledger-file-tag';
-            tag.textContent = 'ledger';
-            el.appendChild(tag);
-          }
-          return;
-        }
-
-        // Not the configured file: remove a tag left behind when the
-        // configured path changed, and hide only native "ledger" extension
-        // tags (restoring anything else we may have hidden previously).
-        pluginTag?.remove();
-        if (nativeTag) {
-          nativeTag.style.display =
-            nativeTag.textContent?.trim().toLowerCase() === 'ledger'
-              ? 'none'
-              : '';
-        }
-      });
-    } catch (e) {
-      console.error('ledger: failed to decorate the file explorer', e);
+  private readonly maybeShowDashboardOnReadingMode = (): void => {
+    const leaf = this.app.workspace.activeLeaf;
+    if (!leaf || leaf.view.getViewType() !== 'markdown') {
+      return;
     }
+    const state = leaf.view.getState();
+    if (state?.file !== this.settings.ledgerFile) {
+      return;
+    }
+    if (state?.mode !== 'preview') {
+      return;
+    }
+    leaf.setViewState({
+      type: LedgerViewType,
+      state: { file: state.file },
+      popstate: true,
+    } as ViewState);
   };
 }

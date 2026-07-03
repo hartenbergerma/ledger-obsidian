@@ -27,7 +27,11 @@ export class LedgerView extends TextFileView {
       leaf.setViewState(
         {
           type: 'markdown',
-          state,
+          // Open in source mode explicitly: switching this Markdown view to
+          // reading mode is what brings the dashboard back (see
+          // maybeShowDashboardOnReadingMode in main.ts), so a default of
+          // reading mode would bounce straight back to the dashboard.
+          state: { ...state, mode: 'source' },
           popstate: true,
         } as ViewState,
         { focus: true },
