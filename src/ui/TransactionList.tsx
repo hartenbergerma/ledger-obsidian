@@ -202,7 +202,9 @@ export const MobileTransactionList: React.FC<{
   segment?: ChartSegment | null;
   onClearSegment?: () => void;
 }> = (props): JSX.Element => {
-  const pageSize = 20;
+  // Mobile screens fit fewer entries, so start with a shorter list than the
+  // desktop table (which shows 20) and let "Show more" extend it.
+  const pageSize = 10;
   const [visibleCount, setVisibleCount] = React.useState(pageSize);
   const [search, setSearch] = React.useState('');
 

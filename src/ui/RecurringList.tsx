@@ -119,9 +119,14 @@ const RecurringStyles = styled.div`
   }
 
   .ledger-recurring-average {
-    margin: 8px 0 0;
+    margin: 0 0 10px;
     color: var(--text-muted);
     font-size: 0.85em;
+  }
+
+  .ledger-recurring-more {
+    width: 100%;
+    margin-top: 8px;
   }
 `;
 
@@ -200,9 +205,13 @@ const MobileRecurringStyles = styled.div`
   }
 
   .ledger-recurring-average {
-    margin: 12px 0 0;
+    margin: 0 0 12px;
     color: var(--text-muted);
     font-size: 0.85em;
+  }
+
+  .ledger-recurring-more {
+    width: 100%;
   }
 `;
 
@@ -256,9 +265,7 @@ const RecurringAverage: React.FC<{
     return null;
   }
 
-  return (
-    <p className="ledger-recurring-average">Ø {parts.join(' · ')}</p>
-  );
+  return <p className="ledger-recurring-average">Ø {parts.join(' · ')}</p>;
 };
 
 const useRecurringRows = (
@@ -305,6 +312,11 @@ export const RecurringList: React.FC<{
   settings: ISettings;
 }> = (props): JSX.Element | null => {
   const rows = useRecurringRows(props.txCache, props.settings);
+  // Only the next few upcoming schedules are shown by default; the rest are a
+  // "Show more" away. The rows are sorted by due date, so the slice keeps the
+  // soonest ones.
+  const pageSize = 10;
+  const [visibleCount, setVisibleCount] = React.useState(pageSize);
 
   if (rows.length === 0) {
     return null;
@@ -315,6 +327,7 @@ export const RecurringList: React.FC<{
       <h2 className="ledger-recurring-heading">
         <RecurringIcon size={18} /> Recurring
       </h2>
+      <RecurringAverage txCache={props.txCache} settings={props.settings} />
       <table>
         <thead>
           <tr>
@@ -328,52 +341,63 @@ export const RecurringList: React.FC<{
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ rt, dueDate, due, total, from, to, summary }) => (
-            <tr key={rt.id}>
-              <td>
-                {dueDate}
-                {due ? <span className="ledger-recurring-due">Due</span> : null}
-              </td>
-              <td>{rt.payee}</td>
-              <td>{summary}</td>
-              <td>{total}</td>
-              <td>{from}</td>
-              <td>{to}</td>
-              <td className="ledger-recurring-actions">
-                <span className="ledger-row-actions">
-                  <button
-                    className={
-                      due
-                        ? 'ledger-recurring-accept is-due'
-                        : 'ledger-recurring-accept'
-                    }
-                    onClick={() => props.updater.promptAcceptRecurring(rt)}
-                  >
-                    Add/Skip
-                  </button>
-                  <button
-                    className="ledger-row-action"
-                    aria-label="Edit recurring transaction"
-                    title="Edit"
-                    onClick={() => props.updater.openRecurringEditModal(rt)}
-                  >
-                    <EditIcon />
-                  </button>
-                  <button
-                    className="ledger-row-action"
-                    aria-label="Delete recurring transaction"
-                    title="Delete"
-                    onClick={() => props.updater.promptDeleteRecurring(rt)}
-                  >
-                    <DeleteIcon />
-                  </button>
-                </span>
-              </td>
-            </tr>
-          ))}
+          {rows
+            .slice(0, visibleCount)
+            .map(({ rt, dueDate, due, total, from, to, summary }) => (
+              <tr key={rt.id}>
+                <td>
+                  {dueDate}
+                  {due ? (
+                    <span className="ledger-recurring-due">Due</span>
+                  ) : null}
+                </td>
+                <td>{rt.payee}</td>
+                <td>{summary}</td>
+                <td>{total}</td>
+                <td>{from}</td>
+                <td>{to}</td>
+                <td className="ledger-recurring-actions">
+                  <span className="ledger-row-actions">
+                    <button
+                      className={
+                        due
+                          ? 'ledger-recurring-accept is-due'
+                          : 'ledger-recurring-accept'
+                      }
+                      onClick={() => props.updater.promptAcceptRecurring(rt)}
+                    >
+                      Add/Skip
+                    </button>
+                    <button
+                      className="ledger-row-action"
+                      aria-label="Edit recurring transaction"
+                      title="Edit"
+                      onClick={() => props.updater.openRecurringEditModal(rt)}
+                    >
+                      <EditIcon />
+                    </button>
+                    <button
+                      className="ledger-row-action"
+                      aria-label="Delete recurring transaction"
+                      title="Delete"
+                      onClick={() => props.updater.promptDeleteRecurring(rt)}
+                    >
+                      <DeleteIcon />
+                    </button>
+                  </span>
+                </td>
+              </tr>
+            ))}
         </tbody>
       </table>
-      <RecurringAverage txCache={props.txCache} settings={props.settings} />
+      {rows.length > visibleCount ? (
+        <button
+          className="ledger-recurring-more"
+          onClick={() => setVisibleCount(visibleCount + pageSize)}
+        >
+          Show more
+        </button>
+      ) : null}
     </RecurringStyles>
   );
 };
@@ -388,6 +412,11 @@ export const MobileRecurringList: React.FC<{
   settings: ISettings;
 }> = (props): JSX.Element | null => {
   const rows = useRecurringRows(props.txCache, props.settings);
+  // Mobile screens fit fewer entries, so start with a shorter list than the
+  // desktop table (which shows 10). The rows are sorted by due date, so the
+  // slice keeps the soonest ones.
+  const pageSize = 5;
+  const [visibleCount, setVisibleCount] = React.useState(pageSize);
 
   if (rows.length === 0) {
     return null;
@@ -398,56 +427,66 @@ export const MobileRecurringList: React.FC<{
       <h2 className="ledger-recurring-heading">
         <RecurringIcon size={18} /> Recurring
       </h2>
-      {rows.map(({ rt, dueDate, due, total, from, to, summary }) => (
-        <div className="ledger-recurring-card" key={rt.id}>
-          <div className="ledger-recurring-card-row">
-            <span className="ledger-recurring-card-payee">
-              <span className="ledger-recurring-card-payee-name">
-                {rt.payee}
-              </span>
-              {due ? <span className="ledger-recurring-due">Due</span> : null}
-            </span>
-            <span>{total}</span>
-          </div>
-          <div className="ledger-recurring-card-details">
-            {summary} · next {dueDate}
-          </div>
-          <div className="ledger-recurring-card-details">
-            {from} ➜ {to}
-          </div>
-          <div className="ledger-recurring-card-actions">
-            <button
-              className={
-                due
-                  ? 'ledger-recurring-accept is-due'
-                  : 'ledger-recurring-accept'
-              }
-              onClick={() => props.updater.promptAcceptRecurring(rt)}
-            >
-              Add/Skip
-            </button>
-            <span className="ledger-row-actions">
-              <button
-                className="ledger-row-action"
-                aria-label="Edit recurring transaction"
-                title="Edit"
-                onClick={() => props.updater.openRecurringEditModal(rt)}
-              >
-                <EditIcon />
-              </button>
-              <button
-                className="ledger-row-action"
-                aria-label="Delete recurring transaction"
-                title="Delete"
-                onClick={() => props.updater.promptDeleteRecurring(rt)}
-              >
-                <DeleteIcon />
-              </button>
-            </span>
-          </div>
-        </div>
-      ))}
       <RecurringAverage txCache={props.txCache} settings={props.settings} />
+      {rows
+        .slice(0, visibleCount)
+        .map(({ rt, dueDate, due, total, from, to, summary }) => (
+          <div className="ledger-recurring-card" key={rt.id}>
+            <div className="ledger-recurring-card-row">
+              <span className="ledger-recurring-card-payee">
+                <span className="ledger-recurring-card-payee-name">
+                  {rt.payee}
+                </span>
+                {due ? <span className="ledger-recurring-due">Due</span> : null}
+              </span>
+              <span>{total}</span>
+            </div>
+            <div className="ledger-recurring-card-details">
+              {summary} · next {dueDate}
+            </div>
+            <div className="ledger-recurring-card-details">
+              {from} ➜ {to}
+            </div>
+            <div className="ledger-recurring-card-actions">
+              <button
+                className={
+                  due
+                    ? 'ledger-recurring-accept is-due'
+                    : 'ledger-recurring-accept'
+                }
+                onClick={() => props.updater.promptAcceptRecurring(rt)}
+              >
+                Add/Skip
+              </button>
+              <span className="ledger-row-actions">
+                <button
+                  className="ledger-row-action"
+                  aria-label="Edit recurring transaction"
+                  title="Edit"
+                  onClick={() => props.updater.openRecurringEditModal(rt)}
+                >
+                  <EditIcon />
+                </button>
+                <button
+                  className="ledger-row-action"
+                  aria-label="Delete recurring transaction"
+                  title="Delete"
+                  onClick={() => props.updater.promptDeleteRecurring(rt)}
+                >
+                  <DeleteIcon />
+                </button>
+              </span>
+            </div>
+          </div>
+        ))}
+      {rows.length > visibleCount ? (
+        <button
+          className="ledger-recurring-more"
+          onClick={() => setVisibleCount(visibleCount + pageSize)}
+        >
+          Show more
+        </button>
+      ) : null}
     </MobileRecurringStyles>
   );
 };
