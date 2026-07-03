@@ -16,6 +16,7 @@ import {
   TAbstractFile,
   TFile,
   ViewState,
+  WorkspaceLeaf,
 } from 'obsidian';
 
 declare global {
@@ -23,6 +24,13 @@ declare global {
     moment: typeof MomentType;
   }
 }
+
+/**
+ * leafIdOf returns the workspace leaf's internal id, used to remember per-leaf
+ * state (which leaf is deliberately showing the ledger file as raw Markdown).
+ */
+const leafIdOf = (leaf: WorkspaceLeaf): string =>
+  (leaf as unknown as { id?: string }).id ?? '';
 
 export default class LedgerPlugin extends Plugin {
   // @ts-ignore  - Not initialized in the constructor due to how Obsidian
@@ -36,6 +44,12 @@ export default class LedgerPlugin extends Plugin {
   // @ts-ignore  - Not initialized in the constructor due to how Obsidian
   // plugins are initialized.
   private txCacheSubscriptions: ((txCache: TransactionCache) => void)[];
+
+  // Leaves (by id) in which the user deliberately opened the ledger file as
+  // raw Markdown via the dashboard's pencil action. The setViewState patch
+  // below leaves these alone; everywhere else the ledger file always opens as
+  // the dashboard.
+  private readonly markdownOverrides = new Set<string>();
 
   public async onload(): Promise<void> {
     console.log('ledger: Loading plugin v' + this.manifest.version);
@@ -58,7 +72,7 @@ export default class LedgerPlugin extends Plugin {
 
     // Open .ledger files as plain text (Markdown editor) by default so they
     // are viewable at all. The dashboard is reserved for the single configured
-    // ledger file, which the file-open handler below swaps into the Ledger
+    // ledger file, which the setViewState patch below routes into the Ledger
     // view; files that merely share the extension are left as text.
     this.registerExtensions(['ledger'], 'markdown');
 
@@ -67,19 +81,6 @@ export default class LedgerPlugin extends Plugin {
         if (file.path === this.settings.ledgerFile) {
           this.updateTransactionCache();
         }
-      }),
-    );
-
-    // The configured ledger file (and only that file, regardless of extension)
-    // opens as the dashboard by default: whenever it lands in a Markdown view
-    // via a file-open event — clicking it in the explorer, switching to its
-    // tab, quick switcher — the leaf is swapped to the Ledger dashboard view.
-    // Switching to raw Markdown (via the view's pencil action) keeps the same
-    // file open, so this event does not refire and the user is free to edit
-    // the file as text until they switch it to reading mode.
-    this.registerEvent(
-      this.app.workspace.on('file-open', (file) => {
-        this.maybeShowDashboard(file);
       }),
     );
 
@@ -95,6 +96,52 @@ export default class LedgerPlugin extends Plugin {
 
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const self = this;
+
+    // The configured ledger file (and only that file, regardless of extension)
+    // always opens as the dashboard. Every way a file lands in a leaf — a
+    // click in the explorer, the quick switcher, a leaf being reused from
+    // another (possibly editing) file, or a view restored with the workspace —
+    // funnels through WorkspaceLeaf.setViewState with a markdown view state,
+    // so the type is rewritten to the Ledger view right there. Reacting to
+    // file-open events instead proved unreliable when a Markdown view was
+    // reused from another file. The only exception is a leaf in which the user
+    // explicitly chose raw editing via the dashboard's pencil action (tracked
+    // in markdownOverrides until the leaf shows a different file, returns to
+    // the dashboard, or is closed).
+    this.register(
+      around(WorkspaceLeaf.prototype, {
+        setViewState(next) {
+          return function (
+            this: WorkspaceLeaf,
+            state: ViewState,
+            eState?: unknown,
+          ) {
+            if (state.type === 'markdown' && state.state?.file) {
+              if (state.state.file === self.settings.ledgerFile) {
+                if (!self.markdownOverrides.has(leafIdOf(this))) {
+                  return next.call(
+                    this,
+                    { ...state, type: LedgerViewType },
+                    eState,
+                  );
+                }
+              } else {
+                // The leaf moved on to a different file; a raw-editing
+                // override no longer applies to it.
+                self.markdownOverrides.delete(leafIdOf(this));
+              }
+            }
+            return next.call(this, state, eState);
+          };
+        },
+        detach(next) {
+          return function (this: WorkspaceLeaf) {
+            self.markdownOverrides.delete(leafIdOf(this));
+            return next.call(this);
+          };
+        },
+      }),
+    );
     /*
     let addedOnce = false;
     this.register(
@@ -177,6 +224,17 @@ export default class LedgerPlugin extends Plugin {
       this.maybeShowDashboard(this.app.workspace.getActiveFile());
     });
   }
+
+  /**
+   * markMarkdownOverride records that the user deliberately switched the
+   * provided leaf to the raw Markdown editor (via the dashboard's pencil
+   * action), so the global setViewState patch must not convert it back to the
+   * dashboard. The override lasts until the leaf shows a different file,
+   * returns to the dashboard, or is closed.
+   */
+  public readonly markMarkdownOverride = (leaf: WorkspaceLeaf): void => {
+    this.markdownOverrides.add(leafIdOf(leaf));
+  };
 
   /**
    * refreshLedgerFile is called when the configured ledger file path changes
@@ -319,33 +377,27 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
 
   /**
    * maybeShowDashboard switches the active leaf to the Ledger dashboard view
-   * when it is showing the configured ledger file as Markdown. Other files (and
-   * other view types) are left untouched.
-   *
-   * The check runs one tick after the file-open event: when a leaf is reused
-   * from another file (e.g. a note that was open in edit mode), the event can
-   * fire while the Markdown view is still switching files, and inspecting or
-   * replacing the view mid-transition is unreliable. After the tick the view
-   * reliably reports the file it is showing.
+   * when it is showing the configured ledger file as Markdown. This is only a
+   * backstop for views that already existed before the setViewState patch was
+   * installed (i.e. the plugin was enabled or updated with the file already
+   * open); every regular open path is handled by the patch itself.
    */
   private readonly maybeShowDashboard = (file: TFile | null): void => {
     if (!file || file.path !== this.settings.ledgerFile) {
       return;
     }
-    window.setTimeout(() => {
-      const leaf = this.app.workspace.activeLeaf;
-      if (!leaf || !(leaf.view instanceof MarkdownView)) {
-        return;
-      }
-      if (leaf.view.file?.path !== this.settings.ledgerFile) {
-        return;
-      }
-      leaf.setViewState({
-        type: LedgerViewType,
-        state: { file: this.settings.ledgerFile },
-        popstate: true,
-      } as ViewState);
-    }, 0);
+    const leaf = this.app.workspace.activeLeaf;
+    if (!leaf || !(leaf.view instanceof MarkdownView)) {
+      return;
+    }
+    if (leaf.view.file?.path !== this.settings.ledgerFile) {
+      return;
+    }
+    leaf.setViewState({
+      type: LedgerViewType,
+      state: { file: this.settings.ledgerFile },
+      popstate: true,
+    } as ViewState);
   };
 
   /**
@@ -367,6 +419,9 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
     if (state?.mode !== 'preview') {
       return;
     }
+    // Returning to the dashboard ends this leaf's raw-editing session, so
+    // future opens of the ledger file in it become the dashboard again.
+    this.markdownOverrides.delete(leafIdOf(leaf));
     leaf.setViewState({
       type: LedgerViewType,
       state: { file: state.file },

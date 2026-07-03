@@ -24,6 +24,10 @@ export class LedgerView extends TextFileView {
 
     this.addAction('pencil', 'Switch to Markdown View', () => {
       const state = leaf.view.getState();
+      // Record that this leaf deliberately shows the raw file, or the global
+      // setViewState patch (main.ts) would convert it straight back to the
+      // dashboard.
+      plugin.markMarkdownOverride(leaf);
       leaf.setViewState(
         {
           type: 'markdown',
