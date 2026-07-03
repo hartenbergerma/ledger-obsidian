@@ -321,24 +321,31 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
    * maybeShowDashboard switches the active leaf to the Ledger dashboard view
    * when it is showing the configured ledger file as Markdown. Other files (and
    * other view types) are left untouched.
+   *
+   * The check runs one tick after the file-open event: when a leaf is reused
+   * from another file (e.g. a note that was open in edit mode), the event can
+   * fire while the Markdown view is still switching files, and inspecting or
+   * replacing the view mid-transition is unreliable. After the tick the view
+   * reliably reports the file it is showing.
    */
   private readonly maybeShowDashboard = (file: TFile | null): void => {
     if (!file || file.path !== this.settings.ledgerFile) {
       return;
     }
-    const leaf = this.app.workspace.activeLeaf;
-    if (!leaf || leaf.view.getViewType() !== 'markdown') {
-      return;
-    }
-    const state = leaf.view.getState();
-    if (state?.file !== file.path) {
-      return;
-    }
-    leaf.setViewState({
-      type: LedgerViewType,
-      state: { file: file.path },
-      popstate: true,
-    } as ViewState);
+    window.setTimeout(() => {
+      const leaf = this.app.workspace.activeLeaf;
+      if (!leaf || !(leaf.view instanceof MarkdownView)) {
+        return;
+      }
+      if (leaf.view.file?.path !== this.settings.ledgerFile) {
+        return;
+      }
+      leaf.setViewState({
+        type: LedgerViewType,
+        state: { file: this.settings.ledgerFile },
+        popstate: true,
+      } as ViewState);
+    }, 0);
   };
 
   /**
