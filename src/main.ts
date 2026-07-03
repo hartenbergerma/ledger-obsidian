@@ -70,11 +70,13 @@ export default class LedgerPlugin extends Plugin {
       }),
     );
 
-    // Show the dashboard only for the configured ledger file, regardless of its
-    // extension. When that file is opened in a Markdown view, swap the leaf to
-    // the Ledger dashboard view. Switching back to raw Markdown (via the view's
-    // pencil action) keeps the same file open, so this event does not refire and
-    // the user is free to view the file as text.
+    // The configured ledger file (and only that file, regardless of extension)
+    // opens as the dashboard by default: whenever it lands in a Markdown view
+    // via a file-open event — clicking it in the explorer, switching to its
+    // tab, quick switcher — the leaf is swapped to the Ledger dashboard view.
+    // Switching to raw Markdown (via the view's pencil action) keeps the same
+    // file open, so this event does not refire and the user is free to edit
+    // the file as text until they switch it to reading mode.
     this.registerEvent(
       this.app.workspace.on('file-open', (file) => {
         this.maybeShowDashboard(file);
@@ -168,6 +170,11 @@ export default class LedgerPlugin extends Plugin {
 
     this.app.workspace.onLayoutReady(() => {
       this.updateTransactionCache();
+      // The ledger file opens as the dashboard by default. A restored session
+      // can bring it back as raw Markdown instead (e.g. it was left in edit
+      // mode when Obsidian closed), and no file-open event fires for views
+      // restored with the workspace — so swap the restored view here.
+      this.maybeShowDashboard(this.app.workspace.getActiveFile());
     });
   }
 
