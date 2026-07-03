@@ -374,10 +374,14 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
   };
 
   /**
-   * decorateFileExplorer marks the configured ledger file in the file explorer
-   * with a "ledger" badge and hides the native extension tag from any other file
-   * that merely uses the .ledger extension, so the badge identifies only the
-   * configured file (independent of its extension).
+   * decorateFileExplorer labels the configured ledger file (whatever its
+   * extension) in the file explorer with a single native-style "ledger" tag,
+   * and hides the native extension tag from any other file that merely uses
+   * the .ledger extension. Exactly one "ledger" label appears, and only on the
+   * configured file: on the configured file itself the native extension tag is
+   * hidden so it does not compete with the plugin's tag, and the plugin's tag
+   * is a real .nav-file-tag element so it looks identical to Obsidian's own
+   * extension tags.
    */
   private readonly decorateFileExplorer = (): void => {
     try {
@@ -385,24 +389,36 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
       document.querySelectorAll('.nav-file-title').forEach((el) => {
         const path = el.getAttribute('data-path');
         const isConfigured = path === configured;
-        el.toggleClass('ledger-configured-file', isConfigured);
 
-        const tag = el.querySelector<HTMLElement>('.nav-file-tag');
-        if (!tag) {
+        const nativeTag = el.querySelector<HTMLElement>(
+          '.nav-file-tag:not(.ledger-file-tag)',
+        );
+        const pluginTag = el.querySelector<HTMLElement>(
+          '.nav-file-tag.ledger-file-tag',
+        );
+
+        if (isConfigured) {
+          if (nativeTag) {
+            nativeTag.style.display = 'none';
+          }
+          if (!pluginTag) {
+            const tag = document.createElement('div');
+            tag.className = 'nav-file-tag ledger-file-tag';
+            tag.textContent = 'ledger';
+            el.appendChild(tag);
+          }
           return;
         }
-        if (isConfigured) {
-          // Hide any native extension tag so our single CSS "ledger" badge is
-          // the only label, whatever the file's extension is.
-          tag.style.display = 'none';
-        } else if (tag.textContent?.trim().toLowerCase() === 'ledger') {
-          // Another file that merely uses the .ledger extension: do not label it
-          // as a ledger file.
-          tag.style.display = 'none';
-        } else {
-          // Restore a tag we may have hidden previously (e.g. the configured
-          // file changed).
-          tag.style.display = '';
+
+        // Not the configured file: remove a tag left behind when the
+        // configured path changed, and hide only native "ledger" extension
+        // tags (restoring anything else we may have hidden previously).
+        pluginTag?.remove();
+        if (nativeTag) {
+          nativeTag.style.display =
+            nativeTag.textContent?.trim().toLowerCase() === 'ledger'
+              ? 'none'
+              : '';
         }
       });
     } catch (e) {
