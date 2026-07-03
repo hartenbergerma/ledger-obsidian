@@ -41,6 +41,41 @@ export const makeNetWorthData = (
   });
 
 /**
+ * visibleChartBuckets narrows a balance chart's date buckets to those with
+ * recorded data. The daily balance map is keyed by date from the first
+ * transaction onward, so buckets missing from it lie before any data exists.
+ *
+ * When the date range begins before the first recorded day (e.g. "Last Year"
+ * on a younger ledger), the range-start bucket is among the dropped ones and
+ * the line would otherwise begin at the next calendar boundary (the 1st of a
+ * month / a Monday). Instead the first recorded day is inserted as the first
+ * bucket, so the line always starts with the first transaction — just like a
+ * range that begins exactly at the first transaction (all time).
+ */
+export const visibleChartBuckets = (
+  dailyAccountBalanceMap: Map<string, Map<string, number>>,
+  dateBuckets: string[],
+): string[] => {
+  const visible = dateBuckets.filter((bucket) =>
+    dailyAccountBalanceMap.has(bucket),
+  );
+  // Map insertion order is chronological, so the first key is the first day
+  // with recorded data. ISO date strings compare correctly as strings.
+  const dataStart = dailyAccountBalanceMap.keys().next().value as
+    | string
+    | undefined;
+  if (
+    dataStart &&
+    visible.length > 0 &&
+    dateBuckets[0] < dataStart &&
+    dataStart < visible[0]
+  ) {
+    visible.unshift(dataStart);
+  }
+  return visible;
+};
+
+/**
  * makeBalanceData creates a list of data points representing the balance of an
  * account over the provided buckets.
  */

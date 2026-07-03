@@ -39,7 +39,11 @@ export const resolveDateRange = (
   range: DateRange,
   firstTxDate: Moment,
 ): { startDate: Moment; endDate: Moment; interval: Interval } => {
-  const endDate = window.moment();
+  // The range is normalized to whole days. Chart buckets and axis ticks are
+  // calendar days (local midnight); a range carrying the current time of day
+  // (from "now") would project the first midnight point and tick left of the
+  // plot area, into the y-axis label gutter.
+  const endDate = window.moment().startOf('day');
   let startDate: Moment;
   switch (range) {
     case 'month':
@@ -176,13 +180,19 @@ export const makeIntervalPeriods = (
  */
 export const makeAxisTicks = (
   interval: Interval,
-  startDate: Moment,
-  endDate: Moment,
+  rangeStart: Moment,
+  rangeEnd: Moment,
   bucketNames: string[],
 ): number[] => {
   if (interval === 'day') {
     return bucketNames.map((name) => window.moment(name).valueOf());
   }
+
+  // Ticks are placed at local midnight; compare against whole days so a range
+  // carrying a time of day does not drop a tick falling exactly on its first
+  // or last day.
+  const startDate = rangeStart.clone().startOf('day');
+  const endDate = rangeEnd.clone().startOf('day');
 
   if (interval === 'week') {
     const ticks: number[] = [];

@@ -1,4 +1,4 @@
-import { makeNetWorthData } from '../balance-utils';
+import { makeNetWorthData, visibleChartBuckets } from '../balance-utils';
 import {
   Interval,
   makeAxisTicks,
@@ -119,22 +119,23 @@ export const NetWorthVisualization: React.FC<{
     [props.txCache],
   );
 
-  // Position each point at its true date on a numeric time axis and drop the
-  // buckets that fall before the first recorded transaction (their value is
-  // null). The axis ticks are placed at calendar boundaries independently, so
-  // a point on e.g. the 15th sits between two month ticks.
-  const points = makeNetWorthData(
+  // Position each point at its true date on a numeric time axis, dropping the
+  // buckets that fall before the first recorded transaction (and starting at
+  // the first transaction itself when the range begins earlier). The axis
+  // ticks are placed at calendar boundaries independently, so a point on e.g.
+  // the 15th sits between two month ticks.
+  const visibleBuckets = visibleChartBuckets(
     props.dailyAccountBalanceMap,
     dateBuckets,
+  );
+  const points = makeNetWorthData(
+    props.dailyAccountBalanceMap,
+    visibleBuckets,
     netWorthAccounts,
-  )
-    .map((d, i) => ({
-      bucket: dateBuckets[i],
-      x: window.moment(dateBuckets[i]).valueOf(),
-      y: d.y,
-    }))
-    .filter((p): p is { bucket: string; x: number; y: number } => p.y !== null);
-  const visibleBuckets = points.map((p) => p.bucket);
+  ).map((d, i) => ({
+    x: window.moment(visibleBuckets[i]).valueOf(),
+    y: d.y,
+  }));
   const ticks = makeAxisTicks(
     props.interval,
     props.startDate,
@@ -143,13 +144,18 @@ export const NetWorthVisualization: React.FC<{
   );
 
   const data = {
-    series: [points.map((p) => ({ x: p.x, y: p.y }))],
+    series: [points],
   };
 
-  // Guard against a zero-width axis (start === end) which would make Chartist
-  // divide by zero when projecting points.
-  const low = props.startDate.valueOf();
-  const high = Math.max(props.endDate.valueOf(), low + MS_PER_DAY);
+  // The axis spans whole days: the points and ticks sit at local midnight, so
+  // a range carrying a time of day would project the first of them left of
+  // the plot area. Also guard against a zero-width axis (start === end) which
+  // would make Chartist divide by zero when projecting points.
+  const low = props.startDate.clone().startOf('day').valueOf();
+  const high = Math.max(
+    props.endDate.clone().startOf('day').valueOf(),
+    low + MS_PER_DAY,
+  );
 
   const yAxis = useYAxisOffset();
   const options: ILineChartOptions = {

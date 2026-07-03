@@ -119,11 +119,13 @@ const useDateRange = (
   interval: Interval;
 } => {
   const [dateRange, setDateRange] = React.useState<DateRange>(initialRange);
+  // Whole days, like resolveDateRange produces: a time of day would shift the
+  // first chart point off the plot edge.
   const [customStartDate, setCustomStartDate] = React.useState<Moment>(() =>
-    window.moment().subtract(1, 'month'),
+    window.moment().subtract(1, 'month').startOf('day'),
   );
   const [customEndDate, setCustomEndDate] = React.useState<Moment>(() =>
-    window.moment(),
+    window.moment().startOf('day'),
   );
 
   const setCustomDates = React.useCallback((start: Moment, end: Moment) => {

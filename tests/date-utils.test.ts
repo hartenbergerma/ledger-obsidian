@@ -59,6 +59,16 @@ describe('resolveDateRange()', () => {
     const result = resolveDateRange('all', recentFirstTxDate);
     expect(result.interval).toEqual('day');
   });
+  test.each(['month', 'year', 'all'] as const)(
+    '%p range is normalized to whole days',
+    (range) => {
+      // A range carrying the current time of day would project the first
+      // (midnight) chart point and tick left of the plot area.
+      const result = resolveDateRange(range, firstTxDate);
+      expect(result.startDate.format('HH:mm:ss.SSS')).toEqual('00:00:00.000');
+      expect(result.endDate.format('HH:mm:ss.SSS')).toEqual('00:00:00.000');
+    },
+  );
 });
 
 describe('makeChartLabelFormatter()', () => {

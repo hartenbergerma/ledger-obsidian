@@ -2,6 +2,7 @@ import {
   makeBalanceData,
   makePeriodDeltaData,
   removeDuplicateAccounts,
+  visibleChartBuckets,
 } from '../balance-utils';
 import {
   Interval,
@@ -250,12 +251,13 @@ const BalanceVisualization: React.FC<{
   selectedSegment: ChartSegment | null;
   setSelectedSegment: (segment: ChartSegment | null) => void;
 }> = (props): JSX.Element => {
-  // Only plot buckets which fall on or after the first recorded transaction.
-  // The daily balance map is keyed by date from the first transaction onward,
-  // so a bucket missing from it lies before any data exists. All accounts
-  // share these buckets, so the visible set is the same for every series.
-  const visibleBuckets = props.dateBuckets.filter((bucket) =>
-    props.dailyAccountBalanceMap.has(bucket),
+  // Only plot buckets which fall on or after the first recorded transaction,
+  // starting at the first transaction itself when the range begins earlier.
+  // All accounts share these buckets, so the visible set is the same for
+  // every series.
+  const visibleBuckets = visibleChartBuckets(
+    props.dailyAccountBalanceMap,
+    props.dateBuckets,
   );
   const xs = visibleBuckets.map((bucket) => window.moment(bucket).valueOf());
   const ticks = makeAxisTicks(
@@ -278,10 +280,15 @@ const BalanceVisualization: React.FC<{
     ),
   };
 
-  // Guard against a zero-width axis (start === end) which would make Chartist
-  // divide by zero when projecting points.
-  const low = props.startDate.valueOf();
-  const high = Math.max(props.endDate.valueOf(), low + MS_PER_DAY);
+  // The axis spans whole days: the points and ticks sit at local midnight, so
+  // a range carrying a time of day would project the first of them left of
+  // the plot area. Also guard against a zero-width axis (start === end) which
+  // would make Chartist divide by zero when projecting points.
+  const low = props.startDate.clone().startOf('day').valueOf();
+  const high = Math.max(
+    props.endDate.clone().startOf('day').valueOf(),
+    low + MS_PER_DAY,
+  );
 
   const yAxis = useYAxisOffset();
   const options: ILineChartOptions = {

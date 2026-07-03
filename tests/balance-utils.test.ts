@@ -6,6 +6,7 @@ import {
   makeDailyBalanceMap,
   makePeriodDeltaData,
   removeDuplicateAccounts,
+  visibleChartBuckets,
 } from '../src/balance-utils';
 import { EnhancedTransaction, FileBlock } from '../src/parser';
 import * as moment from 'moment';
@@ -458,6 +459,41 @@ describe('make account visualization data', () => {
         allAccounts,
       );
       expect(result).toEqual([{ x: '2021-12-01', y: null }]);
+    });
+  });
+  describe('visibleChartBuckets()', () => {
+    // Data recorded from 2021-12-14 through 2021-12-17 (see balanceMap above).
+    test('keeps buckets which have recorded data', () => {
+      expect(visibleChartBuckets(balanceMap, buckets)).toEqual(buckets);
+    });
+
+    test('starts at the first recorded day when the range begins earlier', () => {
+      // A "last year"-style range starting before the first transaction: the
+      // leading buckets have no data, but the line should still begin at the
+      // first transaction rather than at the next calendar boundary.
+      const result = visibleChartBuckets(balanceMap, [
+        '2021-11-20',
+        '2021-12-01',
+        '2021-12-15',
+        '2021-12-17',
+      ]);
+      expect(result).toEqual(['2021-12-14', '2021-12-15', '2021-12-17']);
+    });
+
+    test('does not inject the data start when the range begins after it', () => {
+      const result = visibleChartBuckets(balanceMap, [
+        '2021-12-15',
+        '2021-12-17',
+      ]);
+      expect(result).toEqual(['2021-12-15', '2021-12-17']);
+    });
+
+    test('returns no buckets when the range ends before any data', () => {
+      const result = visibleChartBuckets(balanceMap, [
+        '2021-11-01',
+        '2021-11-15',
+      ]);
+      expect(result).toEqual([]);
     });
   });
 });
