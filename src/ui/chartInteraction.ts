@@ -1,5 +1,7 @@
 import { Interval, IntervalPeriod } from '../date-utils';
 import { Moment } from 'moment';
+import Chartist from 'chartist';
+import { Platform } from 'obsidian';
 import React from 'react';
 
 /**
@@ -380,4 +382,39 @@ export const formatExactValue = (value: number, symbol: string): string => {
     maximumFractionDigits: 2,
   });
   return `${sign}${symbol}${body}`;
+};
+
+/**
+ * addHitTarget adds an invisible, enlarged click target to a drawn chart
+ * element so small points/bars are easy to hit with a finger. The target is a
+ * transparent wide stroke (a dot for points, a full-height column for bars)
+ * placed in the same group, and it shares the element's click handler.
+ */
+export const addHitTarget = (
+  dpoint: any,
+  onClick: () => void,
+  kind: 'point' | 'bar',
+): void => {
+  const size = Platform.isMobile ? 36 : 22;
+  const attrs =
+    kind === 'point'
+      ? { x1: dpoint.x, y1: dpoint.y, x2: dpoint.x + 0.01, y2: dpoint.y }
+      : {
+          x1: dpoint.x1,
+          y1: dpoint.chartRect.y1,
+          x2: dpoint.x1,
+          y2: dpoint.chartRect.y2,
+        };
+  const hit = new Chartist.Svg(
+    'line',
+    {
+      ...attrs,
+      style: `stroke:transparent;stroke-width:${size}px;stroke-linecap:${
+        kind === 'point' ? 'round' : 'butt'
+      };pointer-events:stroke;cursor:pointer`,
+    },
+    'ct-hit-target',
+  );
+  (hit as any).getNode().addEventListener('click', onClick);
+  dpoint.group.append(hit);
 };

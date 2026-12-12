@@ -22,6 +22,7 @@ import {
   splitXAxisLabel,
   useStableListener,
   useYAxisOffset,
+  addHitTarget,
 } from './chartInteraction';
 import Chartist, { IBarChartOptions, ILineChartOptions } from 'chartist';
 import { Moment } from 'moment';
@@ -226,7 +227,9 @@ export const AccountVisualization: React.FC<{
           // element itself); a click on any empty part of the chart clears it.
           const target = e.target as Element;
           if (
-            target.closest('.ct-point, .ct-bar, .ct-point-label, .ct-bar-label')
+            target.closest(
+              '.ct-point, .ct-bar, .ct-point-label, .ct-bar-label, .ct-hit-target',
+            )
           ) {
             return;
           }
@@ -334,7 +337,7 @@ const BalanceVisualization: React.FC<{
         dpoint.group.append(label);
       }
       const node = dpoint.element.getNode();
-      node.addEventListener('click', () => {
+      const onSelect = (): void => {
         if (props.selectedSegment?.index === dpoint.index) {
           props.setSelectedSegment(null);
           return;
@@ -357,7 +360,9 @@ const BalanceVisualization: React.FC<{
             props.interval,
           ),
         );
-      });
+      };
+      node.addEventListener('click', onSelect);
+      addHitTarget(dpoint, onSelect, 'point');
     },
   });
 
@@ -467,7 +472,7 @@ const DeltaVisualization: React.FC<{
         }
       }
       const node = dpoint.element.getNode();
-      node.addEventListener('click', () => {
+      const onSelect = (): void => {
         if (props.selectedSegment?.index === dpoint.index) {
           props.setSelectedSegment(null);
           return;
@@ -480,7 +485,9 @@ const DeltaVisualization: React.FC<{
             props.interval,
           ),
         );
-      });
+      };
+      node.addEventListener('click', onSelect);
+      addHitTarget(dpoint, onSelect, 'bar');
     },
   });
 

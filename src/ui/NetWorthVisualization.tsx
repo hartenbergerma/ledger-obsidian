@@ -16,6 +16,7 @@ import {
   splitXAxisLabel,
   useStableListener,
   useYAxisOffset,
+  addHitTarget,
 } from './chartInteraction';
 import Chartist, { ILineChartOptions } from 'chartist';
 import { union } from 'lodash';
@@ -201,7 +202,7 @@ export const NetWorthVisualization: React.FC<{
         dpoint.group.append(label);
       }
       const node = dpoint.element.getNode();
-      node.addEventListener('click', () => {
+      const onSelect = (): void => {
         if (props.selectedSegment?.index === dpoint.index) {
           props.setSelectedSegment(null);
           return;
@@ -224,7 +225,9 @@ export const NetWorthVisualization: React.FC<{
             props.interval,
           ),
         );
-      });
+      };
+      node.addEventListener('click', onSelect);
+      addHitTarget(dpoint, onSelect, 'point');
     },
   });
 
@@ -240,7 +243,7 @@ export const NetWorthVisualization: React.FC<{
           // Clicking a point toggles its own selection (handled on the element
           // itself); a click on any empty part of the chart clears it.
           const target = e.target as Element;
-          if (target.closest('.ct-point, .ct-point-label')) {
+          if (target.closest('.ct-point, .ct-point-label, .ct-hit-target')) {
             return;
           }
           props.setSelectedSegment(null);
