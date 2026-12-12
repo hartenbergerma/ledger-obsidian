@@ -1369,14 +1369,25 @@ tr.introjs-showElement > th {
   cursor: pointer;
 }
 
+.ledger-row-action {
+  flex-shrink: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Explicit size, display and fill so the icons can't collapse or lose their
+   color to a platform's default svg/button styling (seen on iPad). */
 .ledger-row-action svg {
-  display: block;
-  fill: var(--text-muted);
-  stroke: none;
+  display: block !important;
+  flex-shrink: 0;
+  width: 16px !important;
+  height: 16px !important;
+  fill: var(--text-muted) !important;
+  stroke: none !important;
 }
 
 .ledger-row-action:hover svg {
-  fill: var(--text-normal);
+  fill: var(--text-normal) !important;
 }
 
 /* Round touch targets on mobile, shared by the transaction and recurring

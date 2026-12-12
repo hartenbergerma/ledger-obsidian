@@ -40,11 +40,18 @@ const ToolbarStyle = styled.div`
     padding: 0;
     margin: 0;
     border-radius: 50%;
+    flex-shrink: 0;
+    -webkit-appearance: none;
+    appearance: none;
   }
 
+  /* Explicit size and display so the icon can't collapse on platforms with
+     their own default svg/button styling (seen on iPad). */
   .ledger-icon-button svg {
-    width: 18px;
-    height: 18px;
+    display: block !important;
+    flex-shrink: 0;
+    width: 18px !important;
+    height: 18px !important;
   }
 
   /* On desktop the add button sits on the far left, immediately followed by the
