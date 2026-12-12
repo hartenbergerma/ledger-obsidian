@@ -88,7 +88,11 @@ const ToolbarStyle = styled.div`
   .ledger-search-clear {
     flex-shrink: 0;
     margin: 0;
-    padding: 0 6px;
+    /* Generous hit area; negative margins let it extend over the bar padding. */
+    min-width: 36px;
+    min-height: 32px;
+    padding: 0 10px;
+    margin: -4px -8px -4px 0;
     background: transparent;
     border: none;
     box-shadow: none;
@@ -177,10 +181,11 @@ const ToolbarStyle = styled.div`
 const SearchControl: React.FC<{
   open: boolean;
   onOpen: () => void;
-  onClose: () => void;
+  onClear: () => void;
+  onEscape: () => void;
   value: string;
   onChange: (value: string) => void;
-}> = ({ open, onOpen, onClose, value, onChange }): JSX.Element => {
+}> = ({ open, onOpen, onClear, onEscape, value, onChange }): JSX.Element => {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
 
   React.useEffect(() => {
@@ -219,16 +224,22 @@ const SearchControl: React.FC<{
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
-              onClose();
+              onEscape();
             }
           }}
         />
         <button
           type="button"
           className="ledger-search-clear"
-          aria-label="Close search"
-          title="Close search"
-          onClick={onClose}
+          aria-label="Clear search"
+          title="Clear search"
+          // Keep focus in the input so the click never blurs (and closes) it.
+          onPointerDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            onClear();
+            inputRef.current?.focus();
+          }}
         >
           ×
         </button>
@@ -268,8 +279,8 @@ const AddButton: React.FC<{ onClick: () => void }> = ({
  * TransactionToolbar renders the controls above a transaction list: a round
  * search/filter button on the left and a round "Add to Ledger" button on the
  * right. Clicking the search button reveals a search bar (searching the Payee
- * and memos) together with the tag filter; closing it clears the search query
- * and resets the tag selection.
+ * and memos) together with the tag filter; it only closes when the query is empty, no tag is
+ * selected and the user leaves the field.
  */
 export const TransactionToolbar: React.FC<{
   allTags: string[];
@@ -281,13 +292,29 @@ export const TransactionToolbar: React.FC<{
 }> = (props): JSX.Element => {
   const [open, setOpen] = React.useState(false);
 
-  const handleClose = (): void => {
-    setOpen(false);
-    props.onSearchChange('');
-    // Reset the tag filter when the search/filter panel is closed.
-    if (props.selectedTag) {
-      props.onToggleTag(props.selectedTag);
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const pointerInside = React.useRef(false);
+
+  // The panel only ever closes when it holds nothing: no query and no tag.
+  const isEmpty = props.search === '' && !props.selectedTag;
+
+  const closeIfEmpty = (): void => {
+    if (isEmpty) {
+      setOpen(false);
     }
+  };
+
+  const handleBlur = (e: React.FocusEvent): void => {
+    const next = e.relatedTarget as Node | null;
+    if (next && rootRef.current?.contains(next)) {
+      return;
+    }
+    // Clicks on non-focusable parts of the toolbar (e.g. tag pills) blur with
+    // no relatedTarget; don't treat those as the user leaving.
+    if (pointerInside.current) {
+      return;
+    }
+    closeIfEmpty();
   };
 
   const className = [
@@ -299,11 +326,30 @@ export const TransactionToolbar: React.FC<{
     .join(' ');
 
   return (
-    <ToolbarStyle className={className}>
+    <ToolbarStyle
+      className={className}
+      ref={rootRef}
+      onBlur={handleBlur}
+      onPointerDownCapture={() => {
+        pointerInside.current = true;
+      }}
+      onPointerUpCapture={() => {
+        setTimeout(() => {
+          pointerInside.current = false;
+        }, 0);
+      }}
+    >
       <SearchControl
         open={open}
         onOpen={() => setOpen(true)}
-        onClose={handleClose}
+        onClear={() => props.onSearchChange('')}
+        onEscape={() => {
+          if (props.search !== '') {
+            props.onSearchChange('');
+          } else {
+            closeIfEmpty();
+          }
+        }}
         value={props.search}
         onChange={props.onSearchChange}
       />

@@ -255,17 +255,17 @@ const RecurringAverage: React.FC<{
     `${settings.currencySymbol}${value.toLocaleString()}`;
 
   const parts: string[] = [];
-  if (expenses !== 0) {
-    parts.push(`${format(expenses)}/month recurring expenses`);
-  }
   if (income !== 0) {
-    parts.push(`${format(income)}/month recurring income`);
+    parts.push(`+ ${format(income)}`);
+  }
+  if (expenses !== 0) {
+    parts.push(`- ${format(expenses)}`);
   }
   if (parts.length === 0) {
     return null;
   }
 
-  return <p className="ledger-recurring-average">Ø {parts.join(' · ')}</p>;
+  return <p className="ledger-recurring-average">Ø monthly recurring income/expenses: {parts.join(' / ')}</p>;
 };
 
 const useRecurringRows = (

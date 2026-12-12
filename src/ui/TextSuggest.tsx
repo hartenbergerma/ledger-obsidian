@@ -18,17 +18,20 @@ const InputWrapper = styled.div`
   input {
     width: 100%;
     /* Leave room for the clear button so it does not overlap the text. */
-    padding-right: 1.6em;
+    padding-right: 2.6em;
   }
 
   .ledger-suggest-clear {
     position: absolute;
-    right: 0.5em;
+    right: 0;
+    top: 0;
+    bottom: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 1em;
-    height: 1em;
+    /* Wide, full-height hit area so it is easy to tap even when text runs
+       to the end of the field. */
+    width: 2.6em;
     line-height: 1;
     border-radius: 3px;
     cursor: pointer;

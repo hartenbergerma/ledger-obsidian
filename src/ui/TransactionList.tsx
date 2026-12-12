@@ -262,11 +262,11 @@ export const MobileTransactionList: React.FC<{
 
   if (transactions.length === 0) {
     return (
-      <>
+      <MobileTxListStyle>
         {banner}
         {toolbar}
         <p>No transactions for the selected time period.</p>
-      </>
+      </MobileTxListStyle>
     );
   }
 
