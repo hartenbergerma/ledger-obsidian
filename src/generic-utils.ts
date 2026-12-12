@@ -1,4 +1,11 @@
 /**
+ * roundCents rounds a monetary value to 2 decimal places, removing binary
+ * floating point noise such as 0.1 + 0.2 === 0.30000000000000004.
+ */
+export const roundCents = (n: number): number =>
+  Math.round((n + Number.EPSILON) * 100) / 100;
+
+/**
  * getWithDefault retrieves a value from a map, setting the map to the provided
  * default if the key does not already have a value.
  */

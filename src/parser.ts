@@ -1,3 +1,4 @@
+import { roundCents } from './generic-utils';
 import grammar from '../grammar/ledger';
 import { Error, TxError } from './error';
 import {
@@ -600,9 +601,12 @@ const getTxTotal = (tx: Transaction): number => {
 
   // The last line does not have an amount, so the other lines must. We can
   // simply add them all together.
-  return lines.reduce(
-    (sum, line) => ('amount' in line && line.amount ? line.amount + sum : sum),
-    0.0,
+  return roundCents(
+    lines.reduce(
+      (sum, line) =>
+        'amount' in line && line.amount ? line.amount + sum : sum,
+      0.0,
+    ),
   );
 };
 
@@ -649,7 +653,7 @@ export const fillMissingAmount = (
   if (currency) {
     missingLine.currency = currency;
   }
-  missingLine.amount =
+  missingLine.amount = roundCents(
     -1 *
     lines.reduce((prev, line, i): number => {
       if (i === missingIndex || !('account' in line)) {
@@ -657,7 +661,8 @@ export const fillMissingAmount = (
       }
 
       return line.amount !== undefined ? prev + line.amount : prev;
-    }, 0);
+    }, 0),
+  );
 
   return ok(null);
 };

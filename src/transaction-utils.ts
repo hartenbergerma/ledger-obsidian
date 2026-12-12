@@ -1,3 +1,4 @@
+import { roundCents } from './generic-utils';
 import {
   Commentline,
   EnhancedExpenseLine,
@@ -81,7 +82,7 @@ export const getTotalAsNum = (tx: EnhancedTransaction): number => {
     const line = tx.value.expenselines[i];
     if ('amount' in line) {
       // This is the last line which is not a comment-only line
-      return -1 * line.amount;
+      return roundCents(-1 * line.amount);
     }
   }
 

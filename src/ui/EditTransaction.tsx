@@ -1,3 +1,4 @@
+import { roundCents } from '../generic-utils';
 import { LedgerModifier } from '../file-interface';
 import { Operation } from '../modals';
 import {
@@ -115,10 +116,12 @@ const calcPlaceholderExpenseLineAmount = (
   const numEmptyLines = linesExceptLast.filter(
     (line) => line.amount === '',
   ).length;
-  const unassignedTotal = linesExceptLast.reduce(
-    (amount, line) =>
-      line.amount === '' ? amount : amount - parseFloat(line.amount),
-    parseFloat(values.total),
+  const unassignedTotal = roundCents(
+    linesExceptLast.reduce(
+      (amount, line) =>
+        line.amount === '' ? amount : amount - parseFloat(line.amount),
+      parseFloat(values.total),
+    ),
   );
   if (numEmptyLines === 0 && unassignedTotal !== 0) {
     return err(
@@ -621,7 +624,7 @@ export const EditTransaction: React.FC<{
     date: isNew
       ? window.moment().format('YYYY-MM-DD')
       : window.moment(effectiveInitial.value.date).format('YYYY-MM-DD'),
-    total: isNew ? '' : getTotalAsNum(effectiveInitial).toString(),
+    total: isNew ? '' : getTotalAsNum(effectiveInitial).toFixed(2),
     tag: isNew
       ? ''
       : getTransactionTags(effectiveInitial).filter(
@@ -696,9 +699,11 @@ export const EditTransaction: React.FC<{
 
           if (values.lines.filter((line) => line.amount === '').length === 0) {
             // Validate that the amounts all add to zero
-            const sum = values.lines.reduce(
-              (acc, line) => parseFloat(line.amount) + acc,
-              0,
+            const sum = roundCents(
+              values.lines.reduce(
+                (acc, line) => parseFloat(line.amount) + acc,
+                0,
+              ),
             );
             if (sum !== 0) {
               errors.lines = `Amounts add up to $${sum.toFixed(

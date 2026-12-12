@@ -1,5 +1,5 @@
 import { IntervalPeriod } from './date-utils';
-import { getWithDefault } from './generic-utils';
+import { getWithDefault, roundCents } from './generic-utils';
 import { EnhancedTransaction } from './parser';
 import { Moment } from 'moment';
 
@@ -97,7 +97,7 @@ export const makeBalanceData = (
         (accountBalances.get(currentAccount) || 0) + prev,
       0,
     );
-    return { x: bucket, y: balance };
+    return { x: bucket, y: roundCents(balance) };
   });
 };
 
@@ -133,7 +133,7 @@ export const makePeriodDeltaData = (
       return b2 - b1 + prev;
     }, 0);
 
-    return { x: start.format('YYYY-MM-DD'), y: balance };
+    return { x: start.format('YYYY-MM-DD'), y: roundCents(balance) };
   });
 };
 
@@ -260,7 +260,7 @@ export const makeDailyAccountBalanceChangeMap = (
     dateAccountTotalMap.set(txDate, rolledUpAccountMap);
 
     accounts.forEach((changes, account) => {
-      const sum = changes.reduce((prev, curr) => prev + curr, 0);
+      const sum = roundCents(changes.reduce((prev, curr) => prev + curr, 0));
       rolledUpAccountMap.set(account, sum);
     });
   });

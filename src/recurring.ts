@@ -1,3 +1,4 @@
+import { roundCents } from './generic-utils';
 import grammar from '../grammar/ledger';
 import { Error as LedgerError } from './error';
 import { nextWorkday } from './holidays';
@@ -484,7 +485,7 @@ const fillMissingPostingAmount = (lines: Expenseline[]): void => {
     0,
   );
   const currency = accountLines.find((l) => l.currency)?.currency;
-  missing[0].amount = -sum;
+  missing[0].amount = roundCents(-sum);
   if (currency && !missing[0].currency) {
     missing[0].currency = currency;
   }
