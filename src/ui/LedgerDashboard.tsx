@@ -275,6 +275,8 @@ const MobileDashboard: React.FC<{
       <h2>Transactions</h2>
       <MobileTransactionList
         currencySymbol={props.settings.currencySymbol}
+        settings={props.settings}
+        showFuture={dateRange === 'all'}
         txCache={props.txCache}
         updater={props.updater}
         selectedAccounts={selectedAccounts}
@@ -389,6 +391,8 @@ const DesktopDashboard: React.FC<{
               />
               <RecentTransactionList
                 currencySymbol={props.settings.currencySymbol}
+                settings={props.settings}
+                showFuture={dateRange === 'all'}
                 txCache={props.txCache}
                 updater={props.updater}
                 selectedTag={selectedTag}
@@ -414,6 +418,8 @@ const DesktopDashboard: React.FC<{
               />
               <TransactionList
                 currencySymbol={props.settings.currencySymbol}
+                settings={props.settings}
+                showFuture={dateRange === 'all'}
                 txCache={props.txCache}
                 updater={props.updater}
                 selectedAccounts={selectedAccounts}

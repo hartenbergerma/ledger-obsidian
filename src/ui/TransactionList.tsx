@@ -5,6 +5,7 @@ import {
   TransactionCache,
 } from '../parser';
 import { isRecurringInstance } from '../recurring';
+import { ISettings } from '../settings';
 import {
   filterByAccount,
   filterByEndDate,
@@ -14,9 +15,12 @@ import {
   filterTransactions,
   formatDisplayDate,
   getTotal,
+  getTransactionKind,
   getVisibleTransactionTags,
+  isFutureTransaction,
   RECURRING_TAG_FILTER,
   sortTransactionsForDisplay,
+  TransactionKind,
 } from '../transaction-utils';
 import { DeleteIcon, EditIcon } from './ActionIcons';
 import { ChartSegment } from './chartInteraction';
@@ -113,7 +117,30 @@ const TransactionActions: React.FC<{
   </span>
 );
 
+/**
+ * Subtle kind markers: a tinted total. Future (not yet happened) transactions are greyed out.
+ */
+const kindColor = (kind: TransactionKind): string =>
+  kind === 'income'
+    ? 'color-mix(in srgb, var(--color-green, #2e9e5b) 55%, var(--text-normal))'
+    : kind === 'expense'
+      ? 'color-mix(in srgb, var(--color-red, #d2504b) 55%, var(--text-normal))'
+      : 'var(--text-muted)';
+
+const kindLabel = (kind: TransactionKind): string =>
+  kind === 'income' ? 'Income' : kind === 'expense' ? 'Expense' : 'Transfer';
+
+const kindStyles = `
+  .ledger-kind-income { --kind-color: ${kindColor('income')}; }
+  .ledger-kind-expense { --kind-color: ${kindColor('expense')}; }
+  .ledger-kind-transfer { --kind-color: ${kindColor('transfer')}; }
+  .ledger-tx-total { color: var(--kind-color); white-space: nowrap; }
+  .ledger-tx-future { opacity: 0.45; font-style: italic; }
+`;
+
 const MobileTxListStyle = styled.div`
+  ${kindStyles}
+
   .mobile-tx-card {
     border: 1px solid var(--background-modifier-border);
     border-radius: 6px;
@@ -180,6 +207,7 @@ const MobileTxListStyle = styled.div`
 
   .mobile-tx-total {
     white-space: nowrap;
+    color: var(--kind-color);
   }
 
   .mobile-tx-actions {
@@ -200,6 +228,8 @@ export const MobileTransactionList: React.FC<{
   onToggleTag: (tag: string) => void;
   startDate: Moment;
   endDate: Moment;
+  settings: ISettings;
+  showFuture?: boolean;
   segment?: ChartSegment | null;
   onClearSegment?: () => void;
 }> = (props): JSX.Element => {
@@ -211,6 +241,8 @@ export const MobileTransactionList: React.FC<{
 
   const start = props.segment ? props.segment.filterStart : props.startDate;
   const end = props.segment ? props.segment.filterEnd : props.endDate;
+  // Future transactions are only shown for the unbounded "all time" range.
+  const includeFuture = !!props.showFuture && !props.segment;
 
   const transactions = React.useMemo(() => {
     let filteredTransactions = filterTransactions(
@@ -221,10 +253,12 @@ export const MobileTransactionList: React.FC<{
       filteredTransactions,
       filterByStartDate(start),
     );
-    filteredTransactions = filterTransactions(
-      filteredTransactions,
-      filterByEndDate(end),
-    );
+    if (!includeFuture) {
+      filteredTransactions = filterTransactions(
+        filteredTransactions,
+        filterByEndDate(end),
+      );
+    }
     filteredTransactions = applyTagFilter(
       filteredTransactions,
       props.selectedTag,
@@ -242,6 +276,7 @@ export const MobileTransactionList: React.FC<{
     search,
     start,
     end,
+    includeFuture,
   ]);
 
   const banner =
@@ -280,6 +315,7 @@ export const MobileTransactionList: React.FC<{
           tx={tx}
           currencySymbol={props.currencySymbol}
           updater={props.updater}
+          settings={props.settings}
           onSelectTag={props.onToggleTag}
         />
       ))}
@@ -299,8 +335,15 @@ export const MobileTransactionEntry: React.FC<{
   tx: EnhancedTransaction;
   currencySymbol: string;
   updater: LedgerModifier;
+  settings: ISettings;
   onSelectTag?: (tag: string) => void;
 }> = (props): JSX.Element => {
+  const kind = getTransactionKind(
+    props.tx,
+    props.settings.incomeAccountsPrefix,
+    props.settings.expenseAccountsPrefix,
+  );
+  const future = isFutureTransaction(props.tx);
   const nonCommentLines = props.tx.value.expenselines.filter(
     (line): line is EnhancedExpenseLine => 'account' in line,
   );
@@ -313,7 +356,12 @@ export const MobileTransactionEntry: React.FC<{
   const tags = getVisibleTransactionTags(props.tx);
 
   return (
-    <div className="mobile-tx-card">
+    <div
+      className={`mobile-tx-card ledger-kind-${kind}${
+        future ? ' ledger-tx-future' : ''
+      }`}
+      title={kindLabel(kind)}
+    >
       <div className="mobile-tx-body">
         <div className="mobile-tx-info">
           <span className="mobile-tx-payee">
@@ -354,6 +402,7 @@ export const MobileTransactionEntry: React.FC<{
 
 const TableStyles = styled.div`
   padding-right: 1rem;
+  ${kindStyles}
 
   table {
     width: 100%;
@@ -413,6 +462,8 @@ interface TableRow {
   tags: string[];
   recurring: boolean;
   total: string;
+  kind: TransactionKind;
+  future: boolean;
   from: string;
   to: string | JSX.Element;
   actions: JSX.Element;
@@ -422,6 +473,7 @@ const buildTableRows = (
   transactions: EnhancedTransaction[],
   currencySymbol: string,
   updater: LedgerModifier,
+  settings: ISettings,
 ): TableRow[] => {
   const makeActions = (tx: EnhancedTransaction): JSX.Element => (
     <TransactionActions tx={tx} updater={updater} />
@@ -429,6 +481,11 @@ const buildTableRows = (
 
   const tableRows = sortTransactionsForDisplay(transactions).map(
     (tx: EnhancedTransaction): TableRow => {
+      const kind = getTransactionKind(
+        tx,
+        settings.incomeAccountsPrefix,
+        settings.expenseAccountsPrefix,
+      );
       const nonCommentLines = tx.value.expenselines.filter(
         (line): line is EnhancedExpenseLine => 'account' in line,
       );
@@ -448,6 +505,8 @@ const buildTableRows = (
           tags: getVisibleTransactionTags(tx),
           recurring: isRecurringInstance(tx),
           total: getTotal(tx, currencySymbol),
+          kind,
+          future: isFutureTransaction(tx),
           from: nonCommentLines[1].account,
           to: nonCommentLines[0].account,
           actions: makeActions(tx),
@@ -460,6 +519,8 @@ const buildTableRows = (
         tags: getVisibleTransactionTags(tx),
         recurring: isRecurringInstance(tx),
         total: getTotal(tx, currencySymbol),
+        kind,
+        future: isFutureTransaction(tx),
         from: nonCommentLines[nonCommentLines.length - 1].account,
         to: <i>Multiple</i>,
         actions: makeActions(tx),
@@ -480,21 +541,27 @@ export const RecentTransactionList: React.FC<{
   onToggleTag: (tag: string) => void;
   startDate: Moment;
   endDate: Moment;
+  settings: ISettings;
+  showFuture?: boolean;
   segment?: ChartSegment | null;
   onClearSegment?: () => void;
 }> = (props): JSX.Element => {
   const [search, setSearch] = React.useState('');
   const start = props.segment ? props.segment.filterStart : props.startDate;
   const end = props.segment ? props.segment.filterEnd : props.endDate;
+  // Future transactions are only shown for the unbounded "all time" range.
+  const includeFuture = !!props.showFuture && !props.segment;
   const data = React.useMemo(() => {
     let filteredTransactions = filterTransactions(
       props.txCache.transactions,
       filterByStartDate(start),
     );
-    filteredTransactions = filterTransactions(
-      filteredTransactions,
-      filterByEndDate(end),
-    );
+    if (!includeFuture) {
+      filteredTransactions = filterTransactions(
+        filteredTransactions,
+        filterByEndDate(end),
+      );
+    }
     filteredTransactions = applyTagFilter(
       filteredTransactions,
       props.selectedTag,
@@ -507,8 +574,17 @@ export const RecentTransactionList: React.FC<{
       filteredTransactions,
       props.currencySymbol,
       props.updater,
+      props.settings,
     );
-  }, [props.txCache, props.selectedTag, search, start, end, props.segment]);
+  }, [
+    props.txCache,
+    props.selectedTag,
+    search,
+    start,
+    end,
+    props.segment,
+    includeFuture,
+  ]);
   return (
     <>
       <h2>Transactions</h2>
@@ -538,12 +614,16 @@ export const TransactionList: React.FC<{
   onToggleTag: (tag: string) => void;
   startDate: Moment;
   endDate: Moment;
+  settings: ISettings;
+  showFuture?: boolean;
   segment?: ChartSegment | null;
   onClearSegment?: () => void;
 }> = (props): JSX.Element => {
   const [search, setSearch] = React.useState('');
   const start = props.segment ? props.segment.filterStart : props.startDate;
   const end = props.segment ? props.segment.filterEnd : props.endDate;
+  // Future transactions are only shown for the unbounded "all time" range.
+  const includeFuture = !!props.showFuture && !props.segment;
   const data = React.useMemo(() => {
     // Filters are applied sequentially when they need to be and-ed together.
     // This might not be the most efficient solution...
@@ -555,10 +635,12 @@ export const TransactionList: React.FC<{
       filteredTransactions,
       filterByStartDate(start),
     );
-    filteredTransactions = filterTransactions(
-      filteredTransactions,
-      filterByEndDate(end),
-    );
+    if (!includeFuture) {
+      filteredTransactions = filterTransactions(
+        filteredTransactions,
+        filterByEndDate(end),
+      );
+    }
     filteredTransactions = applyTagFilter(
       filteredTransactions,
       props.selectedTag,
@@ -571,6 +653,7 @@ export const TransactionList: React.FC<{
       filteredTransactions,
       props.currencySymbol,
       props.updater,
+      props.settings,
     );
   }, [
     props.txCache,
@@ -579,6 +662,7 @@ export const TransactionList: React.FC<{
     search,
     start,
     end,
+    includeFuture,
   ]);
 
   return (
@@ -649,6 +733,14 @@ const TransactionTable: React.FC<{
       {
         Header: 'Total',
         accessor: 'total',
+        Cell: ({ row }: { row: { original: TableRow } }) => (
+          <span
+            className="ledger-tx-total"
+            title={kindLabel(row.original.kind)}
+          >
+            {row.original.total}
+          </span>
+        ),
       },
       {
         Header: 'From Account',
@@ -726,7 +818,13 @@ const TransactionTable: React.FC<{
           {rows.slice(0, visibleCount).map((row) => {
             prepareRow(row);
             return (
-              <tr {...row.getRowProps()}>
+              <tr
+                {...row.getRowProps({
+                  className: `ledger-kind-${(row.original as TableRow).kind}${
+                    (row.original as TableRow).future ? ' ledger-tx-future' : ''
+                  }`,
+                })}
+              >
                 {row.cells.map((cell) => (
                   <td {...cell.getCellProps()}>{cell.render('Cell')}</td>
                 ))}

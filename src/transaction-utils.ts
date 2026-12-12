@@ -148,6 +148,39 @@ export const sortTransactionsForDisplay = (
     })
     .map(({ tx }) => tx);
 
+export type TransactionKind = 'income' | 'expense' | 'transfer';
+
+/**
+ * getTransactionKind classifies a transaction by the accounts it touches:
+ * anything involving an income account is income, otherwise anything involving
+ * an expense account is an expense, and the rest (e.g. asset to liability) are
+ * transfers.
+ */
+export const getTransactionKind = (
+  tx: EnhancedTransaction,
+  incomePrefix: string,
+  expensePrefix: string,
+): TransactionKind => {
+  const accounts = tx.value.expenselines
+    .filter((line): line is EnhancedExpenseLine => 'account' in line)
+    .flatMap((line) => [line.account, line.dealiasedAccount]);
+  const matches = (prefix: string): boolean =>
+    accounts.some((a) => a === prefix || a.startsWith(`${prefix}:`));
+  if (matches(incomePrefix)) {
+    return 'income';
+  }
+  if (matches(expensePrefix)) {
+    return 'expense';
+  }
+  return 'transfer';
+};
+
+/**
+ * isFutureTransaction returns true when the transaction is dated after today.
+ */
+export const isFutureTransaction = (tx: EnhancedTransaction): boolean =>
+  window.moment(tx.value.date).isAfter(window.moment(), 'day');
+
 export const valueForAccount = (
   tx: EnhancedTransaction,
   account: string,
