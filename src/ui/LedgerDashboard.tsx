@@ -16,6 +16,7 @@ import { AccountsList } from './AccountsList';
 import { AccountVisualization } from './AccountVisualization';
 import { ChartSegment } from './chartInteraction';
 import { DateRangeSelector } from './DateRangeSelector';
+import { InlineEditorProvider, NEW_KEY, useInlineEditor } from './InlineEditor';
 import { NetWorthVisualization } from './NetWorthVisualization';
 import { ParseErrors } from './ParseErrors';
 import { RecurringList } from './RecurringList';
@@ -61,20 +62,26 @@ export const LedgerDashboard: React.FC<{
     return <p>Loading...</p>;
   }
 
-  return Platform.isMobile ? (
-    <MobileDashboard
-      settings={props.settings}
-      txCache={props.txCache}
-      updater={props.updater}
-    />
-  ) : (
-    <DesktopDashboard
-      tutorialIndex={tutorialIndex}
-      setTutorialIndex={setTutorialIndexWrapper}
-      settings={props.settings}
-      txCache={props.txCache}
-      updater={props.updater}
-    />
+  // Cards open their edit form in place; the provider keeps one open at a
+  // time across the transaction and recurring lists.
+  return (
+    <InlineEditorProvider updater={props.updater}>
+      {Platform.isMobile ? (
+        <MobileDashboard
+          settings={props.settings}
+          txCache={props.txCache}
+          updater={props.updater}
+        />
+      ) : (
+        <DesktopDashboard
+          tutorialIndex={tutorialIndex}
+          setTutorialIndex={setTutorialIndexWrapper}
+          settings={props.settings}
+          txCache={props.txCache}
+          updater={props.updater}
+        />
+      )}
+    </InlineEditorProvider>
   );
 };
 
@@ -166,6 +173,7 @@ const MobileDashboard: React.FC<{
   updater: LedgerModifier;
 }> = (props): JSX.Element => {
   const dailyAccountBalanceMap = useDailyAccountBalanceMap(props.txCache);
+  const editor = useInlineEditor();
   const {
     dateRange,
     setDateRange,
@@ -258,7 +266,11 @@ const MobileDashboard: React.FC<{
         search={search}
         onSearchChange={setSearch}
         onToggleToken={toggleToken}
-        onAdd={() => props.updater.openExpenseModal('new')}
+        onAdd={() =>
+          editor
+            ? editor.request(NEW_KEY)
+            : props.updater.openExpenseModal('new')
+        }
       />
       <h2>Transactions</h2>
       <TransactionList
@@ -295,6 +307,7 @@ const DesktopDashboard: React.FC<{
   updater: LedgerModifier;
 }> = (props): JSX.Element => {
   const dailyAccountBalanceMap = useDailyAccountBalanceMap(props.txCache);
+  const editor = useInlineEditor();
   const {
     dateRange,
     setDateRange,
@@ -385,7 +398,11 @@ const DesktopDashboard: React.FC<{
             search={search}
             onSearchChange={setSearch}
             onToggleToken={toggleToken}
-            onAdd={() => props.updater.openExpenseModal('new')}
+            onAdd={() =>
+              editor
+                ? editor.request(NEW_KEY)
+                : props.updater.openExpenseModal('new')
+            }
           />
           <h2>Transactions</h2>
           <TransactionList

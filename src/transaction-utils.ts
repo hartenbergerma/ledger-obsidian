@@ -179,6 +179,20 @@ export const getTransactionKind = (
   const accounts = tx.value.expenselines
     .filter((line): line is EnhancedExpenseLine => 'account' in line)
     .flatMap((line) => [line.account, line.dealiasedAccount]);
+  return kindFromAccounts(accounts, incomePrefix, expensePrefix);
+};
+
+/**
+ * kindFromAccounts classifies a set of account names the same way
+ * getTransactionKind classifies a transaction: any income account makes it
+ * income, otherwise any expense account makes it an expense, otherwise it is a
+ * transfer between the user's own accounts.
+ */
+export const kindFromAccounts = (
+  accounts: string[],
+  incomePrefix: string,
+  expensePrefix: string,
+): TransactionKind => {
   const matches = (prefix: string): boolean =>
     accounts.some((a) => a === prefix || a.startsWith(`${prefix}:`));
   if (matches(incomePrefix)) {
@@ -412,13 +426,30 @@ export const filterByTag =
  * It returns all accounts from the transaction so it works correctly even when
  * a payee was previously used in a transaction with more than two accounts.
  * If the payee has not been used before, an empty array is returned.
+ *
+ * When `kind` is given, only transactions of that kind (expense, income or
+ * transfer, see getTransactionKind) are considered, so the accounts come out
+ * the right way round for the type chosen in the form. A payee used only with
+ * another kind then gives an empty array.
  */
 export const getAccountsForPayee = (
   txs: EnhancedTransaction[],
   payee: string,
+  kind?: {
+    kind: TransactionKind;
+    incomePrefix: string;
+    expensePrefix: string;
+  },
 ): string[] => {
   const match = txs.reduce<EnhancedTransaction | undefined>((latest, tx) => {
     if (tx.value.payee !== payee) {
+      return latest;
+    }
+    if (
+      kind &&
+      getTransactionKind(tx, kind.incomePrefix, kind.expensePrefix) !==
+        kind.kind
+    ) {
       return latest;
     }
     if (

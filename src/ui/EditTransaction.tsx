@@ -1,4 +1,13 @@
 import { LedgerModifier } from '../file-interface';
+import {
+  accountsKind,
+  formatAmountInput,
+  kindExplanation,
+  kindName,
+  nextKind,
+  normalizeAmountInput,
+  splitBalance,
+} from '../form-utils';
 import { roundCents } from '../generic-utils';
 import { Operation } from '../modals';
 import {
@@ -26,8 +35,8 @@ import {
   isRecurringTag,
   recurringInstanceId,
   recurringTagFor,
+  TransactionKind,
 } from '../transaction-utils';
-import { CurrencyInputFormik } from './CurrencyInput';
 import { LinkFormValue, LinkSelect } from './Link';
 import {
   defaultRecurringValue,
@@ -36,76 +45,25 @@ import {
 } from './Recurring';
 import { TagSelect } from './Tag';
 import { TextSuggest } from './TextSuggest';
-import {
-  ErrorMessage,
-  Field,
-  FieldArray,
-  FieldProps,
-  Form,
-  Formik,
-  FormikProps,
-} from 'formik';
+import { ensureVisible, onVisibleAreaChange } from './viewport';
+import { Field, FieldArray, Form, Formik, FormikProps } from 'formik';
 import { union } from 'lodash';
 import { err, ok, Result } from 'neverthrow';
 import React from 'react';
-import styled from 'styled-components';
 
-const ButtonGroupStyle = styled.div`
-  display: flex;
+/*
+ * The add/edit transaction form. One page: amount (with the type button) and
+ * date, the payee, the accounts (From, then one or more To lines), the extras
+ * (tag, repeat, memo, attachment) and the buttons. Styles live in styles.css
+ * under `.ledger-form`.
+ *
+ * Lines are kept in the order they are written to the ledger file: the "To"
+ * lines first, the "From" line last (as before). The form shows From first.
+ */
 
-  .button {
-    background: var(--background-secondary-alt);
-    color: var(--text-normal);
-    cursor: pointer;
-    text-align: center;
-    margin-left: 0;
-    margin-right: 0;
-    flex-grow: 1;
-    flex-basis: 1;
-    /* A little taller and larger so the type selector is easy to tap. */
-    padding: 10px 0;
-    font-size: 1.05em;
-  }
-
-  .button:first-child {
-    border-radius: 4px 0 0 4px;
-  }
-
-  .button:last-child {
-    border-radius: 0 4px 4px 0;
-  }
-
-  .button:only-child {
-    border-radius: 4px;
-  }
-
-  .selected {
-    background: var(--interactive-accent) !important;
-    color: var(--text-on-accent);
-  }
-`;
-
-const ButtonGroup: React.FC<
-  {
-    options: [string, string][];
-  } & FieldProps<string, Values>
-> = (props): JSX.Element => (
-  <ButtonGroupStyle>
-    {props.options.map((option) => (
-      <div
-        key={option[0]}
-        className={
-          (props.field.value === option[0] ? 'selected ' : '') + 'button'
-        }
-        onClick={() => {
-          props.form.setFieldValue(props.field.name, option[0]);
-        }}
-      >
-        {option[1]}
-      </div>
-    ))}
-  </ButtonGroupStyle>
-);
+// The form switches to its two-column layout from this width (its own width,
+// not the window's, so it works in a modal, a card or a narrow sidebar).
+const WIDE_FORM_WIDTH = 520;
 
 /**
  * calcPlaceholderExpenseLineAmount determines the amount that must be assigned
@@ -134,347 +92,6 @@ const calcPlaceholderExpenseLineAmount = (
   return ok((unassignedTotal / numEmptyLines).toFixed(2));
 };
 
-const ExpenseLineStyle = styled.div`
-  .arrow {
-    width: 0;
-    height: 0;
-    border-top: 8px solid transparent;
-    border-bottom: 8px solid transparent;
-    border-left: 10px solid var(--text-muted);
-    margin-right: 8px;
-
-    flex-shrink: 1;
-    cursor: pointer;
-  }
-
-  .arrow.rotateDown {
-    transform: rotate(90deg);
-  }
-
-  .arrowPlaceholder {
-    padding-left: 23px;
-    flex-shrink: 1;
-  }
-
-  .removeLine {
-    flex-shrink: 1;
-    margin: 7px 7px 4px 1px;
-    fill: var(--text-muted);
-    cursor: pointer;
-  }
-
-  .currencyInput {
-    /* Keep the amount field only as wide as needed for the amount so the
-     * account name has room, especially on narrow (mobile) screens. */
-    flex: none;
-    width: 7em;
-  }
-
-  .drawer {
-    display: none;
-  }
-
-  .drawer.expanded {
-    display: flex;
-  }
-`;
-
-const ExpenseLine: React.FC<{
-  i: number;
-  line: Line;
-  formik: FormikProps<Values>;
-  remove: (index: number) => undefined;
-  txCache: TransactionCache;
-  currencySymbol: string;
-}> = ({ i, formik, ...props }): JSX.Element => {
-  const lines = formik.values.lines;
-  const lastI = lines.length - 1;
-
-  // A "split" line is any line added between the first and last lines (e.g. via
-  // the "Add Split" button). These support more complicated transactions, so
-  // any type of account may be entered.
-  const isSplit = i !== 0 && i !== lastI;
-
-  const getAccountName = (): string => {
-    if (isSplit) {
-      return 'Split';
-    }
-    switch (formik.values.txType) {
-      case 'expense':
-        return i !== lastI ? 'Expense' : 'Asset';
-      case 'income':
-        return i !== lastI ? 'Asset' : 'Income';
-      case 'transfer':
-        return i !== lastI ? 'To' : 'From';
-    }
-    return '';
-  };
-
-  const assetsAndLiabilities = union(
-    props.txCache.assetAccounts,
-    props.txCache.liabilityAccounts,
-  );
-  // Liabilities are suggested alongside expense and income accounts so that,
-  // for example, paying down a credit card or recording a refund can be entered
-  // directly into the expense/income field.
-  const expensesAndLiabilities = union(
-    props.txCache.expenseAccounts,
-    props.txCache.liabilityAccounts,
-  );
-  const incomeAndLiabilities = union(
-    props.txCache.incomeAccounts,
-    props.txCache.liabilityAccounts,
-  );
-
-  // If no accounts could be categorized (e.g. account types are not declared
-  // in the ledger file and the account prefixes in the plugin settings do not
-  // match), fall back to suggesting all accounts rather than none.
-  const orAllAccounts = (accounts: string[]): string[] =>
-    accounts.length > 0 ? accounts : props.txCache.accounts;
-
-  const getSuggestions = (): string[] => {
-    if (isSplit) {
-      // Split lines may be any type of account.
-      return props.txCache.accounts;
-    }
-    switch (formik.values.txType) {
-      case 'expense':
-        return orAllAccounts(
-          i !== lastI ? expensesAndLiabilities : assetsAndLiabilities,
-        );
-      case 'income':
-        return orAllAccounts(
-          i !== lastI ? assetsAndLiabilities : incomeAndLiabilities,
-        );
-      case 'transfer':
-        return orAllAccounts(assetsAndLiabilities);
-    }
-    return props.txCache.accounts;
-  };
-
-  const [expanded, setExpanded] = React.useState(false);
-
-  return (
-    <ExpenseLineStyle>
-      <Margin className="flexRow">
-        <div
-          className={'arrow' + (expanded ? ' rotateDown' : '')}
-          onClick={() => setExpanded(!expanded)}
-        />
-        <Field
-          className="flexGrow"
-          component={TextSuggest}
-          name={`lines.${i}.account`}
-          placeholder={getAccountName() + ' Account'}
-          suggestions={getSuggestions()}
-        />
-        {i + 1 !== lines.length ? (
-          <Field
-            className="currencyInput"
-            component={CurrencyInputFormik}
-            placeholder={calcPlaceholderExpenseLineAmount(
-              formik.values,
-            ).unwrapOr('Error')}
-            currencySymbol={props.currencySymbol}
-            name={`lines.${i}.amount`}
-          />
-        ) : (
-          <Field
-            className="currencyInput"
-            component={CurrencyInputFormik}
-            currencySymbol={props.currencySymbol}
-            name={`lines.${i}.amount`}
-            disabled={i + 1 === lines.length}
-          />
-        )}
-      </Margin>
-      <div className={'drawer' + (expanded ? ' expanded' : '')}>
-        {i !== 0 && i !== lines.length - 1 ? (
-          <svg
-            className="removeLine"
-            onClick={() => props.remove(i)}
-            width="16"
-            height="16"
-            version="1.1"
-            viewBox="0 0 28 28"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path d="m6.6465 5.2324-1.4141 1.4141 7.3535 7.3535-7.3535 7.3535 1.4141 1.4141 7.3535-7.3535 7.3535 7.3535 1.4141-1.4141-7.3535-7.3535 7.3535-7.3535-1.4141-1.4141-7.3535 7.3535-7.3535-7.3535z" />
-          </svg>
-        ) : (
-          <div className="arrowPlaceholder" />
-        )}
-        <Field
-          className="flexGrow"
-          type="text"
-          name={`lines.${i}.comment`}
-          placeholder="Memo"
-        />
-      </div>
-    </ExpenseLineStyle>
-  );
-};
-
-const SwapButtonStyle = styled.div`
-  display: flex;
-  justify-content: center;
-  /* Pull the button up so it straddles the gap between the two account boxes
-     and overlaps their edges. The negative margins offset the button's height
-     so it does not add to the spacing between the boxes (the original, smaller
-     button used -9px). It sits above the boxes via z-index. */
-  margin: -20px 0;
-  position: relative;
-  z-index: 1;
-
-  .swapButton {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    cursor: pointer;
-    color: var(--text-muted);
-    /* A solid circular frame so the badge reads clearly where it overlaps the
-       account boxes. */
-    background: var(--background-secondary);
-    border: 3px solid var(--background-modifier-border);
-  }
-
-  /* Hover only where there is a real pointer: on touch screens :hover
-     sticks to the last tapped element. */
-  @media (hover: hover) {
-    .swapButton:hover {
-      background: var(--background-secondary);
-      color: var(--text-normal);
-    }
-  }
-`;
-
-/**
- * SwapAccounts renders a small up/down arrow button used to swap the two
- * accounts of a simple (two line) transaction, e.g. to flip which account is
- * the expense and which is the asset.
- */
-const SwapAccounts: React.FC<{ onClick: () => void }> = ({
-  onClick,
-}): JSX.Element => (
-  <SwapButtonStyle>
-    <div className="swapButton" onClick={onClick} title="Swap accounts">
-      <svg
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M8 20 V4 M5 7 L8 4 L11 7" />
-        <path d="M16 4 V20 M13 17 L16 20 L19 17" />
-      </svg>
-    </div>
-  </SwapButtonStyle>
-);
-
-const Margin = styled.div`
-  margin: 8px;
-`;
-
-const FormStyles = styled.div`
-  .flexRow {
-    display: flex;
-    align-items: center;
-  }
-
-  .flexGrow {
-    flex-grow: 1;
-    /* Not sure why this needs to be a percentage */
-    flex-basis: 40%;
-  }
-
-  .flexShrink {
-    flex-shrink: 1;
-  }
-
-  /* The date only needs enough room for the date itself, not half the row. */
-  .dateField {
-    flex: 0 0 auto;
-  }
-
-  .dateField input {
-    width: auto;
-    max-width: 100%;
-  }
-
-  .splitButtons {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    /* Give the buttons a bit of room below the account fields. */
-    margin: 16px 8px 8px;
-  }
-
-  /* Space the Back and Submit buttons apart so they are not flush together. */
-  .formButtons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  /* Delete sits apart from the navigation buttons, on the far right. */
-  .ledger-form-delete {
-    margin-left: auto;
-  }
-
-  /* A required field that is missing a value shows a "!" to its left rather
-   * than error text below it, so the layout does not shift vertically. */
-  .ledger-required-field {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .ledger-required-field > *:last-child {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .ledger-required-marker {
-    flex-shrink: 0;
-    color: var(--text-error);
-    font-weight: bold;
-    font-size: 1.2em;
-    line-height: 1;
-    cursor: default;
-  }
-
-  input {
-    width: 100%;
-  }
-`;
-
-/**
- * RequiredField wraps a form field and, when an error is present, shows a "!"
- * marker to the left of the field instead of error text below it. This keeps
- * the form from shifting vertically when validation fails.
- */
-const RequiredField: React.FC<{ error?: string }> = ({
-  error,
-  children,
-}): JSX.Element => (
-  <div className="ledger-required-field">
-    {error ? (
-      <span className="ledger-required-marker" title={error} aria-label={error}>
-        !
-      </span>
-    ) : null}
-    {children}
-  </div>
-);
-
 /**
  * Line is analagous to EnhancedExpenseLine, however the types are slightly
  * different to facilitate with use in the form.
@@ -493,13 +110,21 @@ const lineToEnhancedExpenseLine = (line: Line): EnhancedExpenseLine => ({
   dealiasedAccount: line.account,
   amount: parseFloat(line.amount),
   reconcile: line.reconcile,
-  comment: line.comment || undefined,
+  comment: line.comment.trim() || undefined,
   currency: line.currency,
+});
+
+const emptyLine = (id: number): Line => ({
+  id,
+  account: '',
+  amount: '',
+  comment: '',
+  reconcile: '',
 });
 
 export interface Values {
   payee: string;
-  txType: string;
+  txType: TransactionKind;
   date: string;
   total: string;
   lines: Line[];
@@ -538,6 +163,133 @@ const DirtyReporter: React.FC<{
   return null;
 };
 
+/* ---------- Icons (24x24, drawn like Obsidian's own line icons) ---------- */
+
+const Icon: React.FC<{ size?: number; className?: string }> = ({
+  size = 16,
+  className,
+  children,
+}): JSX.Element => (
+  <svg
+    className={className}
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {children}
+  </svg>
+);
+
+const StoreIcon = (): JSX.Element => (
+  <Icon size={16}>
+    <path d="M3 9h18l-1.5-5h-15z" />
+    <path d="M4 9v11h16V9" />
+    <path d="M9 20v-6h6v6" />
+  </Icon>
+);
+
+const MemoIcon = (): JSX.Element => (
+  <Icon size={14}>
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    <path d="M8 8h8" />
+    <path d="M8 12h5" />
+  </Icon>
+);
+
+/**
+ * KindSignIcon is the −, + or ⇄ on the type button. Drawn rather than typed,
+ * because the font places these characters at different heights; as icons
+ * they all sit centred next to the currency symbol.
+ */
+const KindSignIcon: React.FC<{ kind: TransactionKind }> = ({
+  kind,
+}): JSX.Element => (
+  <svg
+    className="ledger-kind-sign"
+    width="12"
+    height="12"
+    viewBox="0 0 12 12"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    {kind === 'expense' ? <path d="M2 6h8" /> : null}
+    {kind === 'income' ? <path d="M2 6h8M6 2v8" /> : null}
+    {kind === 'transfer' ? (
+      <path d="M2 4h8M8 2l2 2-2 2M10 8H2M4 6 2 8l2 2" />
+    ) : null}
+  </svg>
+);
+
+const PlusIcon = (): JSX.Element => (
+  <Icon size={14}>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </Icon>
+);
+
+const CloseIcon = (): JSX.Element => (
+  <Icon size={14}>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </Icon>
+);
+
+const TrashIcon = (): JSX.Element => (
+  <Icon size={15}>
+    <path d="M3 6h18" />
+    <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+    <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+  </Icon>
+);
+
+const InfoIcon = (): JSX.Element => (
+  <Icon size={14}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M12 16v-4" />
+    <path d="M12 8h.01" />
+  </Icon>
+);
+
+/* ---------- Small inputs ---------- */
+
+/**
+ * AmountInput is a plain text field for money: it opens the decimal keypad on
+ * phones, accepts a decimal comma and tidies the value to two decimals when it
+ * loses focus.
+ */
+const AmountInput: React.FC<{
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  ariaLabel: string;
+  className?: string;
+  inputRef?: React.Ref<HTMLInputElement>;
+}> = (props): JSX.Element => (
+  <input
+    ref={props.inputRef}
+    type="text"
+    inputMode="decimal"
+    enterKeyHint="next"
+    autoComplete="off"
+    className={`ledger-num${props.className ? ` ${props.className}` : ''}`}
+    value={props.value}
+    placeholder={props.placeholder}
+    aria-label={props.ariaLabel}
+    onChange={(e) => props.onChange(normalizeAmountInput(e.target.value))}
+    onBlur={() => props.onChange(formatAmountInput(props.value))}
+  />
+);
+
 export const EditTransaction: React.FC<{
   currencySymbol: string;
   initialState: EnhancedTransaction;
@@ -547,10 +299,25 @@ export const EditTransaction: React.FC<{
   txCache: TransactionCache;
   incomeAccountsPrefix: string;
   expenseAccountsPrefix: string;
+  // 'modal' when shown in the Add to Ledger window, 'inline' when it opens
+  // inside a card of the dashboard lists.
+  variant?: 'modal' | 'inline';
   // Told whenever the form gains or loses unsaved changes.
   onDirtyChange?: (dirty: boolean) => void;
+  // Called once the transaction was saved or deleted.
   close: () => void;
+  // Called for Cancel (and Escape in the inline form). The owner decides
+  // whether to ask about unsaved changes first.
+  onCancel: () => void;
+  // Focus the amount field when the form opens.
+  autoFocus?: boolean;
 }> = (props): JSX.Element => {
+  const variant = props.variant ?? 'modal';
+  const prefixes = {
+    incomePrefix: props.incomeAccountsPrefix,
+    expensePrefix: props.expenseAccountsPrefix,
+  };
+
   // When editing an existing recurring transaction the form is pre-filled from
   // it rather than from a regular transaction.
   const recurringEdit = props.initialRecurring;
@@ -592,32 +359,6 @@ export const EditTransaction: React.FC<{
     props.operation === 'modify' && !recurringEdit
       ? getTransactionLink(props.initialState)
       : undefined;
-  const [page, setPage] = React.useState(1);
-
-  // Editing an existing transaction or schedule offers a Delete button (the
-  // lists themselves have no delete buttons). The user confirms first; the form
-  // only closes once the deletion is confirmed.
-  const canDelete =
-    props.operation === 'modify' &&
-    (!!recurringEdit || props.initialState.block.firstLine >= 0);
-  const deleteButton = canDelete ? (
-    <button
-      type="button"
-      className="mod-warning ledger-form-delete"
-      onClick={() => {
-        if (recurringEdit) {
-          props.updater.promptDeleteRecurring(recurringEdit, props.close);
-        } else {
-          props.updater.promptDeleteTransaction(
-            props.initialState,
-            props.close,
-          );
-        }
-      }}
-    >
-      Delete
-    </button>
-  ) : null;
 
   // When editing a recurring transaction, present it to the rest of the form as
   // if it were a regular transaction so the existing pre-fill logic applies.
@@ -635,60 +376,32 @@ export const EditTransaction: React.FC<{
       }
     : props.initialState;
 
-  // Tracks the payee that the account fields were last auto-filled for, so that
-  // simply re-focusing the payee field does not clobber edits the user has
-  // made. It is initialized to the starting payee so that opening an existing
-  // transaction does not immediately overwrite its accounts.
-  const lastAutofilledPayee = React.useRef<string>(
-    isNew ? '' : effectiveInitial.value.payee,
-  );
+  const initialKind: TransactionKind = isNew
+    ? 'expense'
+    : getTransactionKind(
+        effectiveInitial,
+        props.incomeAccountsPrefix,
+        props.expenseAccountsPrefix,
+      );
 
-  /**
-   * applyPayeeAccountDefaults pre-fills the account fields based on the accounts
-   * most recently used with the provided payee. Only applies to new
-   * transactions and only when the payee actually changes.
-   */
-  const applyPayeeAccountDefaults = (
-    formik: FormikProps<Values>,
-    payee: string,
-  ): void => {
-    if (!isNew || payee === '' || payee === lastAutofilledPayee.current) {
-      return;
-    }
-    lastAutofilledPayee.current = payee;
-
-    const accounts = getAccountsForPayee(props.txCache.transactions, payee);
-    if (accounts.length === 0) {
-      return;
-    }
-
-    // Always keep at least two lines, and create extra lines if the payee was
-    // previously used with more than two accounts.
-    const count = Math.max(accounts.length, 2);
-    const newLines: Line[] = Array.from(
-      { length: count },
-      (_unused, idx): Line => ({
-        id: idx,
-        account: accounts[idx] || '',
-        amount: '',
-        comment: '',
-        reconcile: '',
-      }),
-    );
-    formik.setFieldValue('lines', newLines);
-  };
+  const initialLines: Line[] = isNew
+    ? [emptyLine(0), emptyLine(1)]
+    : effectiveInitial.value.expenselines
+        .filter((line): line is EnhancedExpenseLine => 'account' in line)
+        .map((line, i): Line => ({
+          id: i,
+          account: line.account,
+          amount: line.amount.toFixed(2),
+          comment: line.comment || '',
+          reconcile: line.reconcile,
+          currency: line.currency,
+        }));
 
   const initialValues: Values = {
     payee: isNew ? '' : effectiveInitial.value.payee,
     // An existing transaction opens with its type (as shown by the list's
     // color coding) selected.
-    txType: isNew
-      ? 'expense'
-      : getTransactionKind(
-          effectiveInitial,
-          props.incomeAccountsPrefix,
-          props.expenseAccountsPrefix,
-        ),
+    txType: initialKind,
     date: isNew
       ? window.moment().format('YYYY-MM-DD')
       : window.moment(effectiveInitial.value.date).format('YYYY-MM-DD'),
@@ -715,89 +428,336 @@ export const EditTransaction: React.FC<{
           ? (getTransactionLink(effectiveInitial) ?? '')
           : '',
     },
-    lines: isNew
-      ? [
-          {
-            id: 0,
-            account: '',
-            amount: '',
-            comment: '',
-            reconcile: '',
-          },
-          {
-            id: 1,
-            account: '',
-            amount: '',
-            comment: '',
-            reconcile: '',
-          },
-        ]
-      : effectiveInitial.value.expenselines
-          .filter((line): line is EnhancedExpenseLine => 'account' in line)
-          .map((line, i): Line => ({
-            id: i,
-            account: line.account,
-            amount: line.amount.toFixed(2),
-            comment: line.comment || '',
-            reconcile: line.reconcile,
-            currency: line.currency,
-          })),
+    lines: initialLines,
   };
 
-  // New transfers get a generated payee ("From to To"), so they have no payee
-  // field. An existing transaction keeps its payee field (and payee) even when
-  // it is a transfer, so editing never overwrites a payee the user chose.
-  const showPayee = (txType: string): boolean =>
-    txType !== 'transfer' || !isNew;
+  /* ----- Type: what the user chose vs. what the accounts make it ----- */
+
+  // The type the user last chose with the type button. The button shows the
+  // type the accounts make the transaction once they are all filled in; when
+  // that differs from this choice a short note explains why.
+  const [intent, setIntent] = React.useState<TransactionKind>(initialKind);
+  // Bumped whenever the type changes by itself, to replay the highlight.
+  const [pulse, setPulse] = React.useState(0);
+  // Whether the user typed or picked an account themselves. Until then the
+  // accounts belong to autofill and follow the payee and the type.
+  const accountsTouched = React.useRef(!isNew);
+  // Tracks the payee and type the accounts were last auto-filled for, so that
+  // simply re-focusing the payee field does not clobber anything.
+  const lastAutofill = React.useRef<string>('');
+  // Whether the memo rows are shown under every To line (the Memo chip
+  // toggles this). Lines that have a memo always show theirs.
+  const [memosOpen, setMemosOpen] = React.useState(false);
+  // Lines whose memo row stays visible while the form is open, so clearing a
+  // memo while typing does not hide its field. Reset when memos are hidden.
+  const [memoShown, setMemoShown] = React.useState<Set<number>>(
+    () =>
+      new Set(initialLines.filter((l) => l.comment !== '').map((l) => l.id)),
+  );
+  const showMemo = (line: Line): boolean =>
+    memosOpen || memoShown.has(line.id) || line.comment !== '';
+
+  // In the Add window on a phone or tablet the free space is above the form:
+  // suggestion lists open upwards there and the buttons stay pinned above
+  // the keyboard.
+  const inSheet =
+    variant === 'modal' && document.body.classList.contains('is-mobile');
+  // The line whose account field should get focus after it was added.
+  const [focusLineId, setFocusLineId] = React.useState<number | null>(null);
+  const lineInputs = React.useRef(new Map<number, HTMLInputElement>());
+  const amountRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (focusLineId !== null) {
+      lineInputs.current.get(focusLineId)?.focus();
+      setFocusLineId(null);
+    }
+  }, [focusLineId]);
+
+  React.useEffect(() => {
+    if (props.autoFocus) {
+      // Wait for the modal/card to be laid out before focusing.
+      window.setTimeout(() => amountRef.current?.focus(), 50);
+    }
+  }, []);
+
+  /* ----- Layout: two columns when the form itself is wide enough ----- */
+
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const [wide, setWide] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) {
+      return;
+    }
+    const update = (): void => setWide(root.clientWidth >= WIDE_FORM_WIDTH);
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  /* ----- Keyboard: keep the focused field above the on-screen keyboard ----- */
+
+  React.useEffect(() => {
+    const root = rootRef.current;
+    if (!root) {
+      return;
+    }
+    const reveal = (): void => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !root.contains(active)) {
+        return;
+      }
+      const target = active.closest<HTMLElement>('.ledger-field') ?? active;
+      // In the sheet the suggestions open upwards and the buttons are pinned
+      // at the bottom, so only keep the field clear of the buttons. Elsewhere
+      // leave room for the suggestion list under the fields that have one.
+      const actions = root.querySelector<HTMLElement>('.ledger-form-actions');
+      const reserve = inSheet
+        ? (actions?.offsetHeight ?? 0)
+        : active.closest('.ledger-suggest-input')
+          ? 140
+          : 0;
+      ensureVisible(target, reserve);
+    };
+    const onFocusIn = (): void => {
+      // Once now and once more after the keyboard has finished opening.
+      window.setTimeout(reveal, 60);
+      window.setTimeout(reveal, 400);
+    };
+    root.addEventListener('focusin', onFocusIn);
+    const stop = onVisibleAreaChange(reveal);
+    return () => {
+      root.removeEventListener('focusin', onFocusIn);
+      stop();
+    };
+  }, []);
+
+  /* ----- Autofill ----- */
+
+  /**
+   * autofillAccounts fills the accounts from the most recent transaction with
+   * the same payee and type. Only for new transactions, and only as long as
+   * the user has not chosen accounts themselves. With no match, accounts that
+   * came from an earlier autofill are cleared again.
+   */
+  const autofillAccounts = (
+    formik: FormikProps<Values>,
+    payee: string,
+    kind: TransactionKind,
+  ): void => {
+    if (!isNew || accountsTouched.current || payee === '') {
+      return;
+    }
+    const key = `${kind}\u0000${payee}`;
+    if (key === lastAutofill.current) {
+      return;
+    }
+    const hadAutofill = lastAutofill.current !== '';
+    lastAutofill.current = key;
+
+    const accounts = getAccountsForPayee(props.txCache.transactions, payee, {
+      kind,
+      ...prefixes,
+    });
+    if (accounts.length === 0) {
+      if (hadAutofill) {
+        formik.setFieldValue(
+          'lines',
+          formik.values.lines.length > 2
+            ? [emptyLine(0), emptyLine(1)]
+            : formik.values.lines.map((l) => ({ ...l, account: '' })),
+        );
+      }
+      return;
+    }
+    // Always keep at least two lines, and create extra lines if the payee was
+    // previously used with more than two accounts.
+    const count = Math.max(accounts.length, 2);
+    formik.setFieldValue(
+      'lines',
+      Array.from({ length: count }, (_unused, idx): Line => ({
+        ...emptyLine(idx),
+        account: accounts[idx] || '',
+      })),
+    );
+  };
+
+  /* ----- Suggestions ----- */
+
+  const assetsAndLiabilities = union(
+    props.txCache.assetAccounts,
+    props.txCache.liabilityAccounts,
+  );
+  // Liabilities are suggested alongside expense and income accounts so that,
+  // for example, paying down a credit card or recording a refund can be entered
+  // directly into the expense/income field.
+  const expensesAndLiabilities = union(
+    props.txCache.expenseAccounts,
+    props.txCache.liabilityAccounts,
+  );
+  const incomeAndLiabilities = union(
+    props.txCache.incomeAccounts,
+    props.txCache.liabilityAccounts,
+  );
+
+  /**
+   * accountSuggestions returns the accounts to suggest first for a line (those
+   * that fit the type) and the heading for them. Every other account follows
+   * under "Other accounts", so nothing is ever hidden.
+   */
+  const accountSuggestions = (
+    kind: TransactionKind,
+    isFrom: boolean,
+    isSplit: boolean,
+  ): { primary: string[]; label: string } => {
+    if (isSplit) {
+      return { primary: props.txCache.accounts, label: 'Accounts' };
+    }
+    const own = { primary: assetsAndLiabilities, label: 'Your accounts' };
+    let pick = own;
+    if (kind === 'expense' && !isFrom) {
+      pick = { primary: expensesAndLiabilities, label: 'Expense accounts' };
+    } else if (kind === 'income' && isFrom) {
+      pick = { primary: incomeAndLiabilities, label: 'Income accounts' };
+    }
+    // If no accounts could be categorized (e.g. account types are not
+    // declared and the prefixes in the settings do not match), suggest all.
+    return pick.primary.length > 0
+      ? pick
+      : { primary: props.txCache.accounts, label: 'Accounts' };
+  };
+
+  const accountPlaceholder = (
+    kind: TransactionKind,
+    isFrom: boolean,
+  ): string => {
+    if (kind === 'expense') {
+      return isFrom ? 'Paid from' : 'Expense account';
+    }
+    if (kind === 'income') {
+      return isFrom ? 'Income account' : 'Paid into';
+    }
+    return isFrom ? 'From account' : 'To account';
+  };
+
+  /* ----- Buttons ----- */
+
+  // Editing an existing transaction or schedule offers a Delete button (the
+  // lists themselves have no delete buttons). The user confirms first; the form
+  // only closes once the deletion is confirmed.
+  const canDelete =
+    props.operation === 'modify' &&
+    (!!recurringEdit || props.initialState.block.firstLine >= 0);
+  const deleteButton = canDelete ? (
+    <button
+      type="button"
+      className="ledger-form-delete"
+      aria-label="Delete"
+      title="Delete"
+      onClick={() => {
+        if (recurringEdit) {
+          props.updater.promptDeleteRecurring(recurringEdit, props.close);
+        } else {
+          props.updater.promptDeleteTransaction(
+            props.initialState,
+            props.close,
+          );
+        }
+      }}
+    >
+      <TrashIcon />
+      <span>Delete</span>
+    </button>
+  ) : null;
+
+  /** addToLine adds another To line (above the From line) and focuses it. */
+  const addToLine = (formik: FormikProps<Values>): void => {
+    const lines = formik.values.lines;
+    const id = lines.reduce((max, line) => Math.max(max, line.id), -1) + 1;
+    // Turning a plain transaction into a split: both To lines start without
+    // an amount, so they share the total until one is typed in.
+    const toLines =
+      lines.length === 2 ? [{ ...lines[0], amount: '' }] : lines.slice(0, -1);
+    const next = [...toLines, emptyLine(id), lines[lines.length - 1]];
+    formik.setFieldValue('lines', next);
+    setFocusLineId(id);
+  };
+
+  // A brand new transfer may leave the payee empty: it is then named after the
+  // accounts ("Checking to Savings"). Existing transactions keep their payee.
+  const payeeRequired = (kind: TransactionKind): boolean =>
+    !(isNew && kind === 'transfer');
 
   return (
-    <FormStyles>
-      <h2>{recurringEdit ? 'Edit Recurring Transaction' : 'Add to Ledger'}</h2>
+    <div
+      ref={rootRef}
+      className={`ledger-form ledger-form-${variant}${wide ? ' is-wide' : ''}`}
+    >
+      {variant === 'modal' ? (
+        <h3 className="ledger-form-title">
+          {recurringEdit
+            ? 'Edit recurring transaction'
+            : props.operation === 'modify'
+              ? 'Edit transaction'
+              : 'Add to ledger'}
+        </h3>
+      ) : null}
 
       <Formik
         initialValues={initialValues}
-        validateOnChange={false}
+        validateOnChange={true}
+        validateOnBlur={false}
         validate={(values) => {
           const errors: ValueErrors = {};
 
           if (values.date === '') {
-            errors.date = 'Required';
+            errors.date = 'Choose a date.';
           }
-          if (values.total === '') {
-            errors.total = 'Required';
-          } else if (Number.isNaN(parseFloat(values.total))) {
-            errors.total = 'Total must be a number';
+          if (values.total === '' || Number.isNaN(parseFloat(values.total))) {
+            errors.total = 'Enter the amount.';
           }
-          if (showPayee(values.txType) && values.payee === '') {
-            errors.payee = 'Required';
+          if (payeeRequired(values.txType) && values.payee.trim() === '') {
+            errors.payee = 'Enter who the payment was to or from.';
           }
-
-          if (values.lines.some((line) => line.account === '')) {
-            errors.lines = 'All expense lines must specify an account';
-          }
-
-          if (values.lines.filter((line) => line.amount === '').length === 0) {
-            // Validate that the amounts all add to zero
-            const sum = roundCents(
-              values.lines.reduce(
-                (acc, line) => parseFloat(line.amount) + acc,
-                0,
-              ),
+          if (values.lines.some((line) => line.account.trim() === '')) {
+            errors.lines = 'Choose an account for every line.';
+          } else if (values.lines.length > 2 && !errors.total) {
+            const balance = splitBalance(
+              values.total,
+              values.lines.slice(0, -1).map((l) => l.amount),
             );
-            if (sum !== 0) {
-              errors.lines = `Amounts add up to $${sum.toFixed(
-                2,
-              )} but must add up to $0`;
+            if (balance.state === 'over') {
+              errors.lines = `The split adds up to ${props.currencySymbol}${balance.diff.toFixed(2)} more than the total.`;
+            } else if (balance.state === 'left') {
+              errors.lines = `${props.currencySymbol}${balance.diff.toFixed(2)} of the total is not assigned to an account yet.`;
+            } else if (balance.state === 'invalid') {
+              errors.lines = 'Check the amounts of the split.';
             }
           }
-
           return errors;
         }}
-        onSubmit={async (values) => {
-          if (values.lines.filter((line) => line.amount === '').length > 0) {
-            // Fill missing values in the expense lines
+        onSubmit={async (submitted) => {
+          // Work on a copy: the amounts are completed for saving only.
+          const values: Values = {
+            ...submitted,
+            lines: submitted.lines.map((l) => ({ ...l })),
+          };
+          const total = parseFloat(values.total);
+          const toLines = values.lines.slice(0, -1);
+          const fromLine = values.lines[values.lines.length - 1];
+          fromLine.amount = (-total).toFixed(2);
+          if (toLines.length === 1) {
+            // Without a split the single To line gets the whole amount.
+            toLines[0].amount = total.toFixed(2);
+          } else if (toLines.some((line) => line.amount === '')) {
+            // Lines without an amount share what is left.
             calcPlaceholderExpenseLineAmount(values).map((amount) => {
-              values.lines.forEach((line) => {
+              toLines.forEach((line) => {
                 if (line.amount === '') {
                   line.amount = amount;
                 }
@@ -805,8 +765,8 @@ export const EditTransaction: React.FC<{
             });
           }
 
-          let localPayee = values.payee;
-          if (values.txType === 'transfer' && !showPayee(values.txType)) {
+          let localPayee = values.payee.trim();
+          if (values.txType === 'transfer' && localPayee === '') {
             const accountNames = values.lines.map((line) =>
               line.account.split(':').last(),
             );
@@ -1032,210 +992,400 @@ export const EditTransaction: React.FC<{
           }
         }}
       >
-        {(formik) => (
-          <Form>
-            <DirtyReporter
-              dirty={formik.dirty}
-              onChange={props.onDirtyChange}
-            />
-            {page === 1 ? (
-              <>
-                <Margin>
-                  <Field
-                    name="txType"
-                    component={ButtonGroup}
-                    options={[
-                      ['expense', 'Expense'],
-                      ['income', 'Income'],
-                      ['transfer', 'Transfer'],
-                    ]}
+        {(formik) => {
+          const { values } = formik;
+          const lines = values.lines;
+          const fromIndex = lines.length - 1;
+          const toCount = lines.length - 1;
+          const multi = toCount > 1;
+          const accounts = lines.map((l) => l.account);
+          const derived = accountsKind(accounts, prefixes);
+          const showErrors = formik.submitCount > 0;
+          const errors = formik.errors as ValueErrors;
+          const firstError =
+            errors.total || errors.payee || errors.lines || errors.date;
+
+          const kindNote =
+            derived && derived !== intent
+              ? kindExplanation(accounts, derived, prefixes)
+              : undefined;
+
+          const balance = multi
+            ? splitBalance(
+                values.total,
+                lines.slice(0, -1).map((l) => l.amount),
+              )
+            : undefined;
+
+          const placeholderAmount = multi
+            ? calcPlaceholderExpenseLineAmount(values).unwrapOr('')
+            : '';
+
+          const setKind = (kind: TransactionKind, byUser: boolean): void => {
+            if (kind !== values.txType) {
+              formik.setFieldValue('txType', kind);
+              if (!byUser) {
+                setPulse((p) => p + 1);
+              }
+            }
+          };
+
+          const accountField = (
+            index: number,
+            isFrom: boolean,
+          ): JSX.Element => {
+            const sugg = accountSuggestions(
+              values.txType,
+              isFrom,
+              multi && !isFrom,
+            );
+            const line = lines[index];
+            return (
+              <Field
+                name={`lines.${index}.account`}
+                component={TextSuggest}
+                className="ledger-grow"
+                placeholder={accountPlaceholder(values.txType, isFrom)}
+                ariaLabel={isFrom ? 'From account' : 'To account'}
+                suggestions={sugg.primary}
+                otherSuggestions={props.txCache.accounts}
+                groupLabels={[sugg.label, 'Other accounts']}
+                inputRef={(el: HTMLInputElement | null) => {
+                  if (el) {
+                    lineInputs.current.set(line.id, el);
+                  } else {
+                    lineInputs.current.delete(line.id);
+                  }
+                }}
+                onSelectValue={(value: string) => {
+                  if (value !== line.account) {
+                    accountsTouched.current = true;
+                  }
+                  // The type follows the accounts once they are complete.
+                  const nextAccounts = accounts.map((a, i) =>
+                    i === index ? value : a,
+                  );
+                  const kind = accountsKind(nextAccounts, prefixes);
+                  if (kind) {
+                    setKind(kind, false);
+                  }
+                }}
+                preferAbove={inSheet}
+              />
+            );
+          };
+
+          const memoRow = (index: number): JSX.Element => (
+            <div className="ledger-field ledger-memo">
+              <span className="ledger-pre" aria-hidden="true">
+                ↳
+              </span>
+              <input
+                type="text"
+                autoComplete="off"
+                enterKeyHint="next"
+                aria-label={`Memo for ${lines[index].account || 'this account'}`}
+                placeholder={`Memo${
+                  lines[index].account
+                    ? ` for ${lines[index].account.split(':').last()}`
+                    : ''
+                }`}
+                value={lines[index].comment}
+                onChange={(e) =>
+                  formik.setFieldValue(`lines.${index}.comment`, e.target.value)
+                }
+              />
+            </div>
+          );
+
+          const hasError = (key: keyof ValueErrors): string =>
+            showErrors && errors[key] ? ' has-error' : '';
+
+          return (
+            <Form
+              className={`ledger-form-grid${multi ? ' is-multi' : ''}`}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Escape' &&
+                  variant === 'inline' &&
+                  !e.defaultPrevented
+                ) {
+                  e.preventDefault();
+                  props.onCancel();
+                }
+              }}
+            >
+              <DirtyReporter
+                dirty={formik.dirty}
+                onChange={props.onDirtyChange}
+              />
+
+              {/* Row 1: type + amount, date. */}
+              <div className="ledger-form-row ledger-form-amount-row">
+                <div
+                  // Two classes with the same animation, so each change of
+                  // the type restarts the highlight without re-creating the
+                  // field (which would take the focus away).
+                  className={`ledger-field ledger-amount ledger-kind-${values.txType}${
+                    pulse > 0 ? ` is-auto-${pulse % 2}` : ''
+                  }${hasError('total')}`}
+                >
+                  <button
+                    type="button"
+                    className="ledger-kind-btn"
+                    title={`${kindName(values.txType)}: tap to switch between expense, income and transfer`}
+                    aria-label={`${kindName(values.txType)}. Switch type`}
+                    onClick={() => {
+                      const next = nextKind(intent);
+                      setIntent(next);
+                      autofillAccounts(formik, values.payee, next);
+                      // With complete accounts the type stays what they make
+                      // it; the note then says why.
+                      const fixed = accountsTouched.current
+                        ? accountsKind(accounts, prefixes)
+                        : undefined;
+                      if (fixed && fixed !== next) {
+                        setPulse((p) => p + 1);
+                        setKind(fixed, false);
+                      } else {
+                        setKind(next, true);
+                      }
+                    }}
+                  >
+                    <KindSignIcon kind={values.txType} />
+                    <span className="ledger-kind-currency">
+                      {props.currencySymbol}
+                    </span>
+                  </button>
+                  <AmountInput
+                    inputRef={amountRef}
+                    className="ledger-total"
+                    ariaLabel="Amount"
+                    placeholder="0.00"
+                    value={values.total}
+                    onChange={(v) => formik.setFieldValue('total', v)}
                   />
-                </Margin>
-                <div className="flexRow">
-                  <Margin className="flexGrow">
-                    <RequiredField
-                      error={
-                        formik.touched.total && formik.values.total === ''
-                          ? 'Required'
-                          : undefined
-                      }
-                    >
-                      <Field
-                        component={CurrencyInputFormik}
-                        currencySymbol={props.currencySymbol}
-                        name="total"
-                        placeholder="Total Amount"
-                      />
-                    </RequiredField>
-                  </Margin>
-                  <Margin className="flexShrink">on</Margin>
-                  <Margin className="dateField">
-                    <Field type="date" name="date" />
-                  </Margin>
                 </div>
-                {showPayee(formik.values.txType) && (
-                  <Margin>
-                    <RequiredField
-                      error={
-                        formik.touched.payee && formik.values.payee === ''
-                          ? 'Required'
-                          : undefined
-                      }
-                    >
-                      <Field
-                        component={TextSuggest}
-                        name="payee"
-                        placeholder="Payee (e.g. Obsidian.md)"
-                        suggestions={props.txCache.payees}
-                        onSelectValue={(payee: string) =>
-                          applyPayeeAccountDefaults(formik, payee)
-                        }
-                      />
-                    </RequiredField>
-                  </Margin>
-                )}
-              </>
-            ) : (
-              <div className="expenseLines">
-                <FieldArray name="lines">
-                  {({ insert, remove }) => (
-                    <>
-                      {formik.values.lines.map((line, i) => (
-                        <React.Fragment key={line.id}>
-                          <ExpenseLine
-                            line={line}
-                            formik={formik}
-                            i={i}
-                            remove={remove}
-                            txCache={props.txCache}
-                            currencySymbol={props.currencySymbol}
-                          />
-                          {/* With exactly two accounts, offer a button to
-                          swap them rather than re-typing both fields. */}
-                          {formik.values.lines.length === 2 && i === 0 && (
-                            <SwapAccounts
-                              onClick={() => {
-                                const [first, second] = formik.values.lines;
-                                formik.setFieldValue('lines', [
-                                  { ...first, account: second.account },
-                                  { ...second, account: first.account },
-                                ]);
-                              }}
-                            />
-                          )}
-                        </React.Fragment>
+                <div className={`ledger-field ledger-date${hasError('date')}`}>
+                  <Field type="date" name="date" aria-label="Date" />
+                </div>
+              </div>
+
+              {/* Row 2: payee, the "title" of the transaction. */}
+              <div className={`ledger-field ledger-payee${hasError('payee')}`}>
+                <span className="ledger-payee-icon" aria-hidden="true">
+                  <StoreIcon />
+                </span>
+                <Field
+                  name="payee"
+                  component={TextSuggest}
+                  className="ledger-grow"
+                  placeholder={
+                    payeeRequired(values.txType)
+                      ? 'Payee'
+                      : 'Payee (optional for transfers)'
+                  }
+                  ariaLabel="Payee"
+                  preferAbove={inSheet}
+                  suggestions={props.txCache.payees}
+                  onSelectValue={(payee: string) =>
+                    autofillAccounts(formik, payee.trim(), intent)
+                  }
+                />
+              </div>
+
+              {/* Row 3: From, then one or more To lines. */}
+              <FieldArray name="lines">
+                {({ remove }) => (
+                  <div
+                    className={`ledger-accounts${multi ? ' is-multi' : ''}${hasError('lines')}`}
+                  >
+                    <div className="ledger-accounts-from">
+                      <div className="ledger-field ledger-line">
+                        <span className="ledger-pre">From</span>
+                        {accountField(fromIndex, true)}
+                      </div>
+                      {memoShown.has(lines[fromIndex].id) ||
+                      lines[fromIndex].comment !== ''
+                        ? memoRow(fromIndex)
+                        : null}
+                    </div>
+                    <div className="ledger-accounts-to">
+                      {lines.slice(0, -1).map((line, i) => (
+                        <div className="ledger-line-group" key={line.id}>
+                          <div className="ledger-line-row">
+                            <div className="ledger-field ledger-line">
+                              <span className="ledger-pre">
+                                {i === 0 ? 'To' : ''}
+                              </span>
+                              {accountField(i, false)}
+                            </div>
+                            {multi ? (
+                              <>
+                                <div className="ledger-field ledger-line-amount">
+                                  <AmountInput
+                                    ariaLabel={`Amount for ${line.account || 'this account'}`}
+                                    placeholder={placeholderAmount}
+                                    value={line.amount}
+                                    onChange={(v) =>
+                                      formik.setFieldValue(
+                                        `lines.${i}.amount`,
+                                        v,
+                                      )
+                                    }
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  className="ledger-line-remove"
+                                  aria-label={`Remove ${line.account || 'this line'}`}
+                                  title="Remove this account"
+                                  onClick={() => remove(i)}
+                                >
+                                  <CloseIcon />
+                                </button>
+                              </>
+                            ) : null}
+                          </div>
+                          {showMemo(line) ? memoRow(i) : null}
+                        </div>
                       ))}
-                      <div className="splitButtons">
+                      {/* Splitting always works the same way: add another
+                          account here. The balance shows once there are
+                          several. */}
+                      <div className="ledger-addrow">
                         <button
                           type="button"
-                          onClick={() => {
-                            const prevMaxID = formik.values.lines.reduce(
-                              (max, line) => Math.max(max, line.id),
-                              -1,
-                            );
-                            const newLine: Line = {
-                              id: prevMaxID + 1,
-                              account: '',
-                              amount: '',
-                              comment: '',
-                              reconcile: '',
-                            };
-                            insert(formik.values.lines.length - 1, newLine);
-                          }}
+                          className="ledger-link-btn"
+                          onClick={() => addToLine(formik)}
                         >
-                          Add Split
+                          <PlusIcon />
+                          Add account
                         </button>
-                        <TagSelect
-                          tag={formik.values.tag}
-                          allTags={props.txCache.tags}
-                          onChange={(tag) => formik.setFieldValue('tag', tag)}
-                        />
-                        <RecurringSelect
-                          value={formik.values.recurring}
-                          onChange={(recurring) =>
-                            formik.setFieldValue('recurring', recurring)
-                          }
-                        />
-                        {/* A linked file belongs to one transaction, so it is
-                        not offered when editing a schedule directly. */}
-                        {!recurringEdit && (
-                          <LinkSelect
-                            app={props.updater.app}
-                            value={formik.values.link}
-                            onChange={(link) =>
-                              formik.setFieldValue('link', link)
-                            }
-                            pickVaultFile={() => props.updater.pickVaultFile()}
-                            openLink={(path) => props.updater.openLink(path)}
-                            linkExists={(path) =>
-                              props.updater.linkExists(path)
-                            }
-                          />
-                        )}
+                        {balance ? (
+                          <span
+                            className={`ledger-balance is-${balance.state}`}
+                          >
+                            {balance.state === 'balanced'
+                              ? 'balanced ✓'
+                              : balance.state === 'left'
+                                ? `${props.currencySymbol}${balance.diff.toFixed(2)} left`
+                                : balance.state === 'over'
+                                  ? `${props.currencySymbol}${balance.diff.toFixed(2)} over`
+                                  : ''}
+                          </span>
+                        ) : null}
                       </div>
-                    </>
-                  )}
-                </FieldArray>
-                <ErrorMessage name="lines" component="div" />
+                    </div>
+                  </div>
+                )}
+              </FieldArray>
+
+              {kindNote ? (
+                <div className="ledger-form-note" role="status">
+                  <InfoIcon />
+                  <span>{kindNote}</span>
+                </div>
+              ) : null}
+
+              {/* Row 4: extras. */}
+              <div className="ledger-chips">
+                <TagSelect
+                  tag={values.tag}
+                  allTags={props.txCache.tags}
+                  onChange={(tag) => formik.setFieldValue('tag', tag)}
+                />
+                <RecurringSelect
+                  value={values.recurring}
+                  onChange={(recurring) =>
+                    formik.setFieldValue('recurring', recurring)
+                  }
+                />
+                <button
+                  type="button"
+                  className={`ledger-chip${memosOpen ? ' is-on' : ''}`}
+                  aria-pressed={memosOpen}
+                  title={
+                    memosOpen
+                      ? 'Hide the empty memo fields'
+                      : 'Add a memo to the accounts'
+                  }
+                  onClick={() => {
+                    if (memosOpen) {
+                      // Hide only: memos that were typed stay.
+                      setMemosOpen(false);
+                      setMemoShown(
+                        new Set(
+                          values.lines
+                            .filter((l) => l.comment.trim() !== '')
+                            .map((l) => l.id),
+                        ),
+                      );
+                      return;
+                    }
+                    setMemosOpen(true);
+                    // Focus the first empty To memo.
+                    window.setTimeout(() => {
+                      const inputs = Array.from(
+                        rootRef.current?.querySelectorAll<HTMLInputElement>(
+                          '.ledger-accounts-to .ledger-memo input',
+                        ) ?? [],
+                      );
+                      (
+                        inputs.find((i) => i.value === '') ?? inputs[0]
+                      )?.focus();
+                    }, 0);
+                  }}
+                >
+                  <MemoIcon />
+                  <span>Memo</span>
+                </button>
+                {/* A linked file belongs to one transaction, so it is not
+                    offered when editing a schedule directly. */}
+                {!recurringEdit && (
+                  <LinkSelect
+                    app={props.updater.app}
+                    value={values.link}
+                    onChange={(link) => formik.setFieldValue('link', link)}
+                    pickVaultFile={() => props.updater.pickVaultFile()}
+                    openLink={(path) => props.updater.openLink(path)}
+                    linkExists={(path) => props.updater.linkExists(path)}
+                  />
+                )}
               </div>
-            )}
 
-            <Margin>
-              {page === 1 && (
-                <div className="formButtons">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      let hadError = false;
-                      if (formik.values.total === '') {
-                        formik.setFieldTouched('total', true, true);
-                        formik.validateForm();
-                        hadError = true;
-                      }
-
-                      if (
-                        showPayee(formik.values.txType) &&
-                        formik.values.payee === ''
-                      ) {
-                        formik.setFieldTouched('payee', true, true);
-                        formik.validateForm();
-                        hadError = true;
-                      }
-
-                      if (!hadError) {
-                        // The final expense line should be set to the opposite of the total
-                        const lastI = formik.values.lines.length - 1;
-                        const inverse = -1 * parseFloat(formik.values.total);
-                        formik.values.lines[lastI].amount = inverse.toFixed(2);
-                        setPage(page + 1);
-                      }
-                    }}
-                  >
-                    Next
-                  </button>
-                  {deleteButton}
+              {showErrors && firstError ? (
+                <div className="ledger-form-error" role="alert">
+                  {firstError}
                 </div>
-              )}
-              {page === 2 && (
-                <div className="formButtons">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPage(page - 1);
-                    }}
-                  >
-                    Back
-                  </button>
-                  <button type="submit" disabled={formik.isSubmitting}>
-                    Submit
-                  </button>
-                  {deleteButton}
-                </div>
-              )}
-            </Margin>
-          </Form>
-        )}
+              ) : null}
+
+              {/* Row 5: buttons. */}
+              <div className="ledger-form-actions">
+                {deleteButton}
+                <span className="ledger-grow" />
+                {wide ? (
+                  <span className="ledger-form-hint">
+                    {variant === 'inline'
+                      ? 'Enter to save · Esc to cancel'
+                      : 'Enter to save'}
+                  </span>
+                ) : null}
+                <button type="button" onClick={props.onCancel}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="mod-cta"
+                  disabled={formik.isSubmitting}
+                >
+                  {props.operation === 'modify' ? 'Save' : 'Add'}
+                </button>
+              </div>
+            </Form>
+          );
+        }}
       </Formik>
-    </FormStyles>
+    </div>
   );
 };

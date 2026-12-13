@@ -35,9 +35,9 @@ import {
   fromToLabels,
   kindLabel,
   useCardLayout,
-  useEditingCard,
 } from './CardList';
 import { ChartSegment } from './chartInteraction';
+import { InlineForm, NEW_KEY, useInlineEditor } from './InlineEditor';
 import { LinkPill } from './Link';
 import { RecurringPill } from './Recurring';
 import { TagPill } from './Tag';
@@ -272,7 +272,30 @@ export const TransactionList: React.FC<{
   );
 
   const choice = useCardLayout(rootRef, measureRef, visible, chooseTxLayout);
-  const editing = useEditingCard();
+  const editor = useInlineEditor();
+
+  // A new transaction opens as a card at the top of the list, whatever the
+  // filters show.
+  const newCard =
+    editor && editor.openKey === NEW_KEY ? (
+      <div className="ledger-card is-editing ledger-card-new">
+        <div
+          className="ledger-card-head"
+          aria-label="Close the new transaction"
+          {...cardEditProps(() => editor.request(null))}
+        >
+          <span className="ledger-card-payee">New transaction</span>
+        </div>
+        <InlineForm
+          editor={editor}
+          updater={props.updater}
+          txCache={props.txCache}
+          settings={props.settings}
+          operation="new"
+          autoFocus
+        />
+      </div>
+    ) : null;
 
   const banner =
     props.segment && props.onClearSegment ? (
@@ -283,6 +306,7 @@ export const TransactionList: React.FC<{
     return (
       <TxListStyle ref={rootRef}>
         {banner}
+        {newCard}
         <p>
           {props.search.trim() !== ''
             ? 'No transactions match the search.'
@@ -295,19 +319,19 @@ export const TransactionList: React.FC<{
   return (
     <TxListStyle ref={rootRef} {...cardListProps(choice)}>
       {banner}
+      {newCard}
       {visible.map((tx) => (
         <TransactionEntry
           key={txKey(tx)}
           tx={tx}
           currencySymbol={props.currencySymbol}
           updater={props.updater}
+          txCache={props.txCache}
           settings={props.settings}
           layout={choice.layout}
           onAddToken={(token) =>
             props.onSearchChange(addSearchToken(props.search, token))
           }
-          editing={editing.editingKey === txKey(tx)}
-          onEditOpen={() => editing.open(txKey(tx))}
         />
       ))}
       {transactions.length > visibleCount ? (
@@ -339,14 +363,13 @@ export const TransactionEntry: React.FC<{
   tx: EnhancedTransaction;
   currencySymbol: string;
   updater: LedgerModifier;
+  txCache: TransactionCache;
   settings: ISettings;
   layout?: CardLayout;
   onAddToken?: (token: string) => void;
-  // Whether this card's edit form is open (the card is then highlighted).
-  editing?: boolean;
-  // Called when the edit form opens; returns the callback for when it closes.
-  onEditOpen?: () => () => void;
 }> = (props): JSX.Element => {
+  const editor = useInlineEditor();
+  const key = `tx:${txKey(props.tx)}`;
   const layout = props.layout ?? 'compact';
   const parts = txParts(
     props.tx,
@@ -394,20 +417,40 @@ export const TransactionEntry: React.FC<{
     );
   }
 
+  // The card being edited keeps its summary as a header (clicking it closes
+  // the form) with the form below.
+  if (editor && editor.openKey === key) {
+    return (
+      <div className="ledger-card is-editing">
+        <div
+          className={`ledger-card-head ${parts.className}`}
+          title={parts.title}
+          aria-label="Close the form"
+          {...cardEditProps(() => editor.request(null))}
+        >
+          {body}
+        </div>
+        <InlineForm
+          editor={editor}
+          updater={props.updater}
+          txCache={props.txCache}
+          settings={props.settings}
+          operation="modify"
+          tx={props.tx}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`ledger-card ${parts.className}${
-        props.editing ? ' is-editing' : ''
-      }`}
+      className={`ledger-card ${parts.className}`}
       title={parts.title}
       aria-label={`Edit ${props.tx.value.payee}`}
       {...cardEditProps(() =>
-        props.updater.openExpenseModal(
-          'modify',
-          props.tx,
-          undefined,
-          props.onEditOpen?.(),
-        ),
+        editor
+          ? editor.request(key)
+          : props.updater.openExpenseModal('modify', props.tx),
       )}
     >
       {body}

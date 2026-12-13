@@ -226,23 +226,6 @@ export const fromToLabels = (
 };
 
 /**
- * useEditingCard tracks which card's edit form is open, so that card can stay
- * highlighted until the form closes. `open(key)` returns the callback to hand
- * to the form as its close notification.
- */
-export const useEditingCard = (): {
-  editingKey: string | null;
-  open: (key: string) => () => void;
-} => {
-  const [editingKey, setEditingKey] = React.useState<string | null>(null);
-  const open = React.useCallback((key: string) => {
-    setEditingKey(key);
-    return () => setEditingKey((prev) => (prev === key ? null : prev));
-  }, []);
-  return { editingKey, open };
-};
-
-/**
  * Subtle kind markers: the amount is tinted green (income), red (expense) or
  * muted (transfer). Future (not yet happened) transactions are greyed out.
  */
@@ -291,10 +274,45 @@ export const cardListStyles = `
     }
   }
 
-  /* The card whose edit form is currently open. */
+  /* The card whose edit form is open: its summary becomes a header (clicking
+     it closes the form) with the form below. Only the header fades for
+     future transactions, never the form. */
   .ledger-card.is-editing {
-    background: var(--background-secondary);
+    padding: 0;
+    cursor: default;
     border-color: var(--interactive-accent);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+  }
+
+  @media (hover: hover) {
+    .ledger-card.is-editing:hover {
+      background: none;
+    }
+    .ledger-card-head:hover {
+      background: var(--background-secondary);
+    }
+  }
+
+  .ledger-card.is-editing.ledger-card-future {
+    opacity: 1;
+    font-style: normal;
+  }
+
+  .ledger-card-head {
+    padding: 8px 10px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--background-modifier-border);
+  }
+
+  .ledger-card-head:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: -2px;
+  }
+
+  .ledger-card-new .ledger-card-head {
+    display: flex;
+    align-items: center;
+    min-height: 25px;
   }
 
   .ledger-card:focus-visible {

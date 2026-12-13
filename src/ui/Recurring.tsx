@@ -41,6 +41,16 @@ const ordinal = (n: number): string => {
 };
 
 /**
+ * intervalChoices lists the intervals offered in the Repeat panel: 1 to 12,
+ * plus the current one if a schedule already uses a longer interval (so
+ * editing it never changes it by accident).
+ */
+const intervalChoices = (current: number): number[] => {
+  const choices = Array.from({ length: 12 }, (_unused, i) => i + 1);
+  return current > 12 ? [...choices, current] : choices;
+};
+
+/**
  * summarizeRecurrence renders a short human-readable description of a recurrence
  * such as "Every 2 weeks on Monday" or "Monthly on the 15th".
  */
@@ -356,17 +366,9 @@ export const RecurringSelect: React.FC<{
   const [showHelp, setShowHelp] = React.useState(false);
   // Local draft so edits in the panel only take effect when confirmed.
   const [draft, setDraft] = React.useState<RecurringFormValue>(value);
-  // Raw text for the two number inputs so the user can clear and retype
-  // without the field snapping back to 1.
-  const [intervalText, setIntervalText] = React.useState(
-    String(value.intervalCount),
-  );
-  const [dayText, setDayText] = React.useState(String(value.dayOfMonth));
 
   React.useEffect(() => {
     setDraft(value);
-    setIntervalText(String(value.intervalCount));
-    setDayText(String(value.dayOfMonth));
   }, [value]);
 
   if (value.enabled && !open) {
@@ -390,7 +392,7 @@ export const RecurringSelect: React.FC<{
       <RecurringSelectStyle>
         <button
           type="button"
-          className="ledger-recurring-button"
+          className="ledger-recurring-button ledger-chip"
           onClick={() => {
             setDraft({ ...value });
             setOpen(true);
@@ -398,7 +400,8 @@ export const RecurringSelect: React.FC<{
           title="Make this a recurring transaction"
           aria-label="Make this a recurring transaction"
         >
-          <RecurringIcon size={18} />
+          <RecurringIcon size={15} padding={2} />
+          <span>Repeat</span>
         </button>
       </RecurringSelectStyle>
     );
@@ -412,31 +415,34 @@ export const RecurringSelect: React.FC<{
       <div className="ledger-recurring-panel">
         <div className="ledger-recurring-row">
           <span>Repeat every</span>
-          <input
-            type="number"
-            min={1}
-            value={intervalText}
-            onChange={(e) => {
-              setIntervalText(e.target.value);
-              const n = parseInt(e.target.value, 10);
-              if (!isNaN(n) && n >= 1) {
-                update({ intervalCount: n });
-              }
-            }}
-            onBlur={() => {
-              const n = Math.max(1, parseInt(intervalText, 10) || 1);
-              setIntervalText(String(n));
-              update({ intervalCount: n });
-            }}
-          />
           <select
+            className="dropdown"
+            aria-label="Repeat every"
+            value={draft.intervalCount}
+            onChange={(e) =>
+              update({ intervalCount: parseInt(e.target.value, 10) })
+            }
+          >
+            {intervalChoices(draft.intervalCount).map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <select
+            className="dropdown"
+            aria-label="Unit"
             value={draft.unit}
             onChange={(e) =>
               update({ unit: e.target.value as 'week' | 'month' })
             }
           >
-            <option value="week">week(s)</option>
-            <option value="month">month(s)</option>
+            <option value="week">
+              {draft.intervalCount === 1 ? 'week' : 'weeks'}
+            </option>
+            <option value="month">
+              {draft.intervalCount === 1 ? 'month' : 'months'}
+            </option>
           </select>
         </div>
 
@@ -444,6 +450,7 @@ export const RecurringSelect: React.FC<{
           <div className="ledger-recurring-row">
             <span>on</span>
             <select
+              className="dropdown"
               value={draft.weekday}
               onChange={(e) =>
                 update({ weekday: parseInt(e.target.value, 10) })
@@ -459,24 +466,20 @@ export const RecurringSelect: React.FC<{
         ) : (
           <div className="ledger-recurring-row">
             <span>on the</span>
-            <input
-              type="number"
-              min={1}
-              max={31}
-              value={dayText}
-              onChange={(e) => {
-                setDayText(e.target.value);
-                const n = parseInt(e.target.value, 10);
-                if (!isNaN(n) && n >= 1 && n <= 31) {
-                  update({ dayOfMonth: n });
-                }
-              }}
-              onBlur={() => {
-                const n = Math.min(31, Math.max(1, parseInt(dayText, 10) || 1));
-                setDayText(String(n));
-                update({ dayOfMonth: n });
-              }}
-            />
+            <select
+              className="dropdown"
+              aria-label="Day of the month"
+              value={draft.dayOfMonth}
+              onChange={(e) =>
+                update({ dayOfMonth: parseInt(e.target.value, 10) })
+              }
+            >
+              {Array.from({ length: 31 }, (_unused, i) => i + 1).map((d) => (
+                <option key={d} value={d}>
+                  {ordinal(d)}
+                </option>
+              ))}
+            </select>
             <span>of the month</span>
           </div>
         )}

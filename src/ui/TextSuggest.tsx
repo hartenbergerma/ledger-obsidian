@@ -1,58 +1,52 @@
-import { Values } from './EditTransaction';
+import { onVisibleAreaChange, visibleBounds } from './viewport';
 import { FieldProps } from 'formik';
 import Fuse from 'fuse.js';
 import React from 'react';
 import ReactDOM from 'react-dom';
-import { usePopper } from 'react-popper';
-import styled from 'styled-components';
 
 // TODO: Consider switching from Fuse to Match-Sorter
 // https://github.com/kentcdodds/match-sorter
 
-const InputWrapper = styled.div`
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 1 1 40%;
+interface Item {
+  value: string;
+  // 0 for the main suggestions, 1 for the "other" group.
+  group: 0 | 1;
+}
 
-  input {
-    width: 100%;
-    /* Leave room for the clear button so it does not overlap the text. */
-    padding-right: 2.6em;
-  }
+// The list shows at most this tall (about seven entries) and scrolls.
+const MAX_LIST_HEIGHT = 240;
+// Below this much room under the field, the list opens above it if there is
+// more room there.
+const MIN_ROOM_BELOW = 120;
+const MIN_LIST_WIDTH = 280;
 
-  .ledger-suggest-clear {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    /* Wide, full-height hit area so it is easy to tap even when text runs
-       to the end of the field. */
-    width: 2.6em;
-    line-height: 1;
-    border-radius: 3px;
-    cursor: pointer;
-    color: var(--text-muted);
-  }
-
-  /* Hover only where there is a real pointer: on touch screens :hover
-     sticks to the last tapped element. */
-  @media (hover: hover) {
-    .ledger-suggest-clear:hover {
-      color: var(--text-normal);
-      background: var(--background-modifier-hover);
-    }
-  }
-`;
-
+/**
+ * TextSuggest is a text field with a list of suggestions that filters as the
+ * user types (fuzzy, via Fuse).
+ *
+ * Suggestions come in up to two groups: `suggestions` first, then
+ * `otherSuggestions` under their own heading. The account fields use this to
+ * list the accounts that fit the chosen transaction type first without hiding
+ * any other account.
+ *
+ * The list is rendered in a portal with fixed positioning and placed against
+ * the part of the screen that is actually visible: below the field, or above
+ * it when there is more room there (e.g. with the on-screen keyboard open). It
+ * follows the field when the page scrolls or the keyboard opens or closes.
+ */
 export const TextSuggest: React.FC<
   {
     placeholder: string;
     suggestions: string[];
-    displayCount: number;
+    otherSuggestions?: string[];
+    groupLabels?: [string, string];
+    displayCount?: number;
+    className?: string;
+    ariaLabel?: string;
+    // Open the list above the field whenever it fits there (used in the
+    // bottom sheet on phones, where the free space is above the form).
+    preferAbove?: boolean;
+    inputRef?: (el: HTMLInputElement | null) => void;
 
     /**
      * onSelectValue is called whenever the user commits a value to the field,
@@ -61,58 +55,47 @@ export const TextSuggest: React.FC<
      * is entered.
      */
     onSelectValue?: (value: string) => void;
-  } & FieldProps<string, Values>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } & FieldProps<string, any>
 > = (props): JSX.Element => {
+  const displayCount = props.displayCount ?? 50;
   const [currentValue, setCurrentValue] = React.useState(props.field.value);
-  const [currentSuggestions, setCurrentSuggestions] = React.useState(
-    props.suggestions.slice(0, props.displayCount),
-  );
-  const [fuse, setFuse] = React.useState(
-    new Fuse(props.suggestions, { threshold: 0.5 }),
-  );
-
-  const [selectedIndex, setSelectedIndex] = React.useState(0);
-
+  const [focused, setFocused] = React.useState(false);
   const [visible, setVisibility] = React.useState(false);
-  const [referenceElement, setReferenceElement] =
-    React.useState<HTMLElement | null>(null);
-  const [popperElement, setPopperElement] = React.useState<HTMLElement | null>(
-    null,
-  );
+  const [selectedIndex, setSelectedIndex] = React.useState(0);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
-  const { styles, attributes } = usePopper(referenceElement, popperElement, {
-    placement: 'bottom-start',
-    // Use the fixed strategy and render in a portal (see below) so the
-    // suggestion list floats above the modal instead of being clipped by it.
-    strategy: 'fixed',
-  });
+  const listRef = React.useRef<HTMLDivElement | null>(null);
 
-  const updateCurrentSuggestions = (newValue: string): void => {
-    const newSuggestions =
-      newValue === ''
-        ? props.suggestions.slice(0, props.displayCount)
-        : fuse
-            .search(newValue)
-            .map((result) => result.item)
-            .slice(0, props.displayCount);
-    setCurrentSuggestions(newSuggestions);
-    setSelectedIndex(Math.min(selectedIndex, newSuggestions.length - 1));
-  };
+  const allItems = React.useMemo<Item[]>(() => {
+    const primary = props.suggestions.map((value): Item => ({
+      value,
+      group: 0,
+    }));
+    const seen = new Set(props.suggestions);
+    const other = (props.otherSuggestions ?? [])
+      .filter((value) => !seen.has(value))
+      .map((value): Item => ({ value, group: 1 }));
+    return [...primary, ...other];
+  }, [props.suggestions, props.otherSuggestions]);
 
-  const commitValue = (newValue: string): void => {
-    setCurrentValue(newValue);
-    props.form.setFieldValue(props.field.name, newValue);
-    if (props.onSelectValue) {
-      props.onSelectValue(newValue);
-    }
-  };
+  const fuse = React.useMemo(
+    () => new Fuse(allItems, { keys: ['value'], threshold: 0.5 }),
+    [allItems],
+  );
 
-  // The Fuse object will not be automatically replaced when the suggestions are
-  // changed so we need to detect and update manually.
+  const items = React.useMemo<Item[]>(() => {
+    const query = (currentValue ?? '').trim();
+    const matches =
+      query === '' ? allItems : fuse.search(query).map((r) => r.item);
+    // Keep the groups in order; within a group keep the match ranking.
+    const primary = matches.filter((i) => i.group === 0).slice(0, displayCount);
+    const other = matches.filter((i) => i.group === 1).slice(0, displayCount);
+    return [...primary, ...other];
+  }, [currentValue, allItems, fuse, displayCount]);
+
   React.useEffect(() => {
-    setFuse(new Fuse(props.suggestions, { threshold: 0.5 }));
-    updateCurrentSuggestions(currentValue);
-  }, [props.suggestions]);
+    setSelectedIndex((i) => Math.min(i, Math.max(items.length - 1, 0)));
+  }, [items]);
 
   // Keep the local input value in sync when the field value is changed
   // externally (e.g. the lines are pre-filled after a payee is selected).
@@ -120,63 +103,149 @@ export const TextSuggest: React.FC<
     setCurrentValue(props.field.value);
   }, [props.field.value]);
 
+  const commitValue = (newValue: string): void => {
+    setCurrentValue(newValue);
+    props.form.setFieldValue(props.field.name, newValue);
+    props.onSelectValue?.(newValue);
+  };
+
+  // Place the list against the visible part of the screen.
+  const position = React.useCallback(() => {
+    const list = listRef.current;
+    const input = inputRef.current;
+    if (!list || !input) {
+      return;
+    }
+    const anchor = input.closest<HTMLElement>('.ledger-field') ?? input;
+    const rect = anchor.getBoundingClientRect();
+    const bounds = visibleBounds();
+    const below = bounds.bottom - rect.bottom - 6;
+    const above = rect.top - bounds.top - 6;
+    list.style.maxHeight = `${MAX_LIST_HEIGHT}px`;
+    const natural = Math.min(list.scrollHeight, MAX_LIST_HEIGHT);
+    const width = Math.min(
+      Math.max(rect.width, MIN_LIST_WIDTH),
+      window.innerWidth - 16,
+    );
+    const left = Math.max(
+      8,
+      Math.min(rect.left, window.innerWidth - width - 8),
+    );
+    list.style.width = `${width}px`;
+    list.style.left = `${left}px`;
+    const wanted = Math.min(natural, MIN_ROOM_BELOW);
+    const openAbove = props.preferAbove
+      ? above >= wanted || above > below
+      : below < wanted && above > below;
+    if (openAbove) {
+      const height = Math.min(natural, above);
+      list.style.maxHeight = `${height}px`;
+      list.style.top = `${rect.top - 4 - height}px`;
+    } else {
+      list.style.maxHeight = `${Math.max(below, 0)}px`;
+      list.style.top = `${rect.bottom + 4}px`;
+    }
+  }, [props.preferAbove]);
+
+  React.useLayoutEffect(() => {
+    if (visible) {
+      position();
+    }
+  }, [visible, items, position]);
+
+  React.useEffect(() => {
+    if (!visible) {
+      return;
+    }
+    const update = (): void => position();
+    const stop = onVisibleAreaChange(update);
+    // Capture scrolls of any ancestor (the dashboard or the modal).
+    window.addEventListener('scroll', update, true);
+    return () => {
+      stop();
+      window.removeEventListener('scroll', update, true);
+    };
+  }, [visible, position]);
+
+  // Keep the highlighted suggestion in view while using the arrow keys.
+  React.useEffect(() => {
+    listRef.current
+      ?.querySelector('.is-selected')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex]);
+
+  const labels = props.groupLabels;
+  const showHeadings =
+    !!labels &&
+    items.some((i) => i.group === 0) &&
+    items.some((i) => i.group === 1);
+
   return (
     <>
-      <InputWrapper>
+      <div
+        className={`ledger-suggest-input${
+          props.className ? ` ${props.className}` : ''
+        }`}
+      >
         <input
           ref={(el) => {
             inputRef.current = el;
-            setReferenceElement(el);
+            props.inputRef?.(el);
           }}
           type="text"
           value={currentValue}
           placeholder={props.placeholder}
+          aria-label={props.ariaLabel ?? props.placeholder}
+          autoComplete="off"
+          enterKeyHint="next"
           onChange={(e) => {
             setVisibility(true);
             setCurrentValue(e.target.value);
-            updateCurrentSuggestions(e.target.value);
           }}
           onFocus={() => {
+            setFocused(true);
             setVisibility(true);
             setSelectedIndex(0);
           }}
           onBlur={(e) => {
+            setFocused(false);
             setVisibility(false);
             commitValue(e.target.value);
           }}
           onKeyDown={(e) => {
             switch (e.key) {
               case 'ArrowUp':
-                setSelectedIndex(
-                  Math.clamp(
-                    selectedIndex - 1,
-                    0,
-                    currentSuggestions.length - 1,
-                  ),
-                );
+                setVisibility(true);
+                setSelectedIndex(Math.max(selectedIndex - 1, 0));
                 e.preventDefault();
                 return;
               case 'ArrowDown':
+                setVisibility(true);
                 setSelectedIndex(
-                  Math.clamp(
-                    selectedIndex + 1,
-                    0,
-                    currentSuggestions.length - 1,
-                  ),
+                  Math.min(selectedIndex + 1, Math.max(items.length - 1, 0)),
                 );
                 e.preventDefault();
                 return;
               case 'Enter':
-                if (currentSuggestions[selectedIndex] !== undefined) {
-                  commitValue(currentSuggestions[selectedIndex]);
+                if (visible && items[selectedIndex] !== undefined) {
+                  commitValue(items[selectedIndex].value);
+                  setVisibility(false);
+                  e.preventDefault();
                 }
-                setVisibility(false);
-                e.preventDefault();
+                return;
+              case 'Escape':
+                if (visible) {
+                  // Close only the list; the form (or modal) stays open.
+                  setVisibility(false);
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.nativeEvent.stopImmediatePropagation();
+                }
                 return;
             }
           }}
         />
-        {currentValue !== '' ? (
+        {focused && currentValue !== '' ? (
           <span
             className="ledger-suggest-clear"
             aria-label="Clear"
@@ -188,50 +257,58 @@ export const TextSuggest: React.FC<
             onPointerDown={(e) => e.preventDefault()}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
-              setVisibility(false);
               commitValue('');
-              updateCurrentSuggestions('');
+              setVisibility(true);
               inputRef.current?.focus();
             }}
           >
             ×
           </span>
         ) : null}
-      </InputWrapper>
+      </div>
 
-      {visible
+      {visible && items.length > 0
         ? ReactDOM.createPortal(
             <div
-              className="suggestion-container"
-              ref={setPopperElement}
+              className="suggestion-container ledger-suggest-list"
+              ref={listRef}
               style={{
-                ...styles.popper,
-                // Cap the list at roughly five entries and scroll internally
-                // for the rest.
-                maxHeight: '14em',
+                position: 'fixed',
                 overflowY: 'auto',
                 // Float above the modal (same layer Obsidian uses for menus).
-                zIndex: 'var(--layer-menu, 9999)',
+                zIndex: 'var(--layer-menu, 9999)' as unknown as number,
               }}
-              {...attributes.popper}
               // Stop wheel and touch scroll events from bubbling to the modal so
               // only the suggestion list scrolls, not the window behind it.
               onWheel={(e) => e.stopPropagation()}
               onTouchMove={(e) => e.stopPropagation()}
             >
-              {currentSuggestions.map((s, i) => (
-                <Suggestion
-                  value={s}
-                  key={s}
-                  selected={i === selectedIndex}
-                  onClick={() => {
-                    commitValue(s);
-                    setVisibility(false);
-                  }}
-                  onHover={() => {
-                    setSelectedIndex(i);
-                  }}
-                />
+              {items.map((item, i) => (
+                <React.Fragment key={`${item.group}:${item.value}`}>
+                  {showHeadings &&
+                  labels &&
+                  (i === 0 || items[i - 1].group !== item.group) ? (
+                    <div className="ledger-suggest-group">
+                      {labels[item.group]}
+                    </div>
+                  ) : null}
+                  <div
+                    className={
+                      'suggestion-item' +
+                      (i === selectedIndex ? ' is-selected' : '')
+                    }
+                    // Select on mousedown so it registers before the input's
+                    // blur hides the list.
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      commitValue(item.value);
+                      setVisibility(false);
+                    }}
+                    onMouseOver={() => setSelectedIndex(i)}
+                  >
+                    {item.value}
+                  </div>
+                </React.Fragment>
               ))}
             </div>,
             document.body,
@@ -240,18 +317,3 @@ export const TextSuggest: React.FC<
     </>
   );
 };
-
-const Suggestion: React.FC<{
-  value: string;
-  selected: boolean;
-  onClick: () => void;
-  onHover: () => void;
-}> = ({ value, selected, onClick, onHover }): JSX.Element => (
-  <div
-    className={'suggestion-item ' + (selected ? 'is-selected' : '')}
-    onMouseDown={onClick}
-    onMouseOver={onHover}
-  >
-    {value}
-  </div>
-);

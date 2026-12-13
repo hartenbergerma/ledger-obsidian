@@ -285,12 +285,13 @@ export const LinkSelect: React.FC<{
       ) : (
         <button
           type="button"
-          className="ledger-link-button"
+          className="ledger-link-button ledger-chip"
           onClick={showMenu}
           title="Attach a file or picture"
           aria-label="Attach a file or picture"
         >
-          <PaperclipIcon size={18} />
+          <PaperclipIcon size={14} />
+          <span>Attach</span>
         </button>
       )}
     </LinkSelectStyle>

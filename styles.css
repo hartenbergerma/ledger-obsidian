@@ -1,36 +1,636 @@
 /*
-Transaction Entry Modal
+Transaction form (src/ui/EditTransaction.tsx)
+
+One page: [type|amount] [date] / payee / accounts box / chips / buttons. The
+form gets `is-wide` from its own width (not the window's), so the same rules
+work in the Add window, in a dashboard card and in a narrow sidebar.
 */
 
-/*
- * On mobile the soft keyboard shrinks the viewport from the bottom, which
- * pushes a vertically-centred modal out of view. Anchor the modal to the top
- * of the screen so the form stays visible when the keyboard is open. Obsidian
- * centres the modal with flexbox on the container, so override the alignment
- * there; the transform/top overrides cover older centering as well.
- */
-.is-mobile .modal-container.ledger-modal-container {
-  align-items: flex-start !important;
+.ledger-form {
+  --ledger-pre-w: 3.3em;
+  --ledger-row-h: 40px;
+  /* Our own corner radius: Obsidian's mobile input radius is so large that
+     it cuts the corners off the joined accounts box. */
+  --ledger-radius: 6px;
 }
 
-.is-mobile .ledger-modal {
-  margin-top: 8px;
-  top: 128px !important;
+.ledger-form.is-wide {
+  --ledger-row-h: 36px;
+}
+
+.ledger-form-title {
+  margin: 0 0 12px;
+  padding-right: 36px;
+  font-size: var(--font-ui-large);
+}
+
+.ledger-form-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ledger-form-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.ledger-form .ledger-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A field: one box, optionally with a label strip on its left. */
+.ledger-form .ledger-field {
+  display: flex;
+  align-items: stretch;
+  position: relative;
+  min-width: 0;
+  height: var(--ledger-row-h);
+  box-sizing: border-box;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--ledger-radius);
+  background: var(--background-modifier-form-field);
+  overflow: hidden;
+}
+
+.ledger-form .ledger-field:focus-within {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--interactive-accent) 30%, transparent);
+}
+
+.ledger-form .ledger-field.has-error,
+.ledger-form .ledger-accounts.has-error {
+  border-color: var(--text-error);
+}
+
+.ledger-form .ledger-field input[type='text'],
+.ledger-form .ledger-field input[type='date'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 10px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-medium);
+}
+
+/* Obsidian shows every aria-label as a tooltip on hover. The text fields
+   have visible labels or placeholders, so only the icon buttons keep theirs. */
+.ledger-form input {
+  --no-tooltip: true;
+}
+
+.ledger-form .ledger-field input:focus,
+.ledger-form .ledger-field input:focus-visible {
+  border: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.ledger-form .ledger-pre {
+  flex: none;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: var(--ledger-pre-w);
+  padding: 0 8px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  background: color-mix(
+    in srgb,
+    var(--text-normal) 6%,
+    var(--background-modifier-form-field)
+  );
+  border-right: 1px solid var(--background-modifier-border);
+}
+
+.ledger-form .ledger-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The suggestion field inside a box (src/ui/TextSuggest.tsx). */
+.ledger-suggest-input {
+  display: flex;
+  align-items: stretch;
+  position: relative;
+  min-width: 0;
+}
+
+.ledger-suggest-clear {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ledger-suggest-clear:hover {
+    color: var(--interactive-accent);
+    background: transparent;
+  }
+}
+
+.ledger-suggest-list .ledger-suggest-group {
+  padding: 6px 10px 2px;
+  font-size: var(--font-ui-smaller);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* Row 1: the type button sits inside the amount field. */
+.ledger-form .ledger-amount {
+  flex: 1 1 auto;
+  /* Room for a large amount (e.g. 123,456.78), but no wider: on a wide
+     screen the field would otherwise stretch across the whole form. */
+  max-width: 15em;
+}
+
+.ledger-form .ledger-kind-expense {
+  --ledger-kc: var(--color-red);
+}
+
+.ledger-form .ledger-kind-income {
+  --ledger-kc: var(--color-green);
+}
+
+.ledger-form .ledger-kind-transfer {
+  --ledger-kc: var(--text-muted);
+}
+
+.ledger-form .ledger-field button.ledger-kind-btn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 46px;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none !important;
+  border-right: 1px solid color-mix(in srgb, var(--ledger-kc) 35%, transparent) !important;
+  border-radius: 0 !important;
+  background: color-mix(in srgb, var(--ledger-kc) 18%, transparent) !important;
+  box-shadow: none !important;
+  color: var(--ledger-kc) !important;
+  font-weight: 700;
+  font-size: var(--font-ui-medium);
+  cursor: pointer;
+}
+
+.ledger-form .ledger-kind-btn .ledger-kind-sign {
+  flex: none;
+}
+
+.ledger-form .ledger-kind-btn .ledger-kind-currency {
+  line-height: 1;
+}
+
+.ledger-form .ledger-field input.ledger-total {
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.ledger-form .ledger-date {
+  flex: 0 0 auto;
+}
+
+.ledger-form .ledger-field.ledger-date input[type='date'] {
+  width: auto;
+  padding-right: 8px;
+}
+
+/* Replays the highlight when the type changes by itself. */
+.ledger-form .ledger-amount.is-auto-0 {
+  animation: ledger-kind-pulse-0 1.4s ease-out 2;
+}
+
+.ledger-form .ledger-amount.is-auto-1 {
+  animation: ledger-kind-pulse-1 1.4s ease-out 2;
+}
+
+@keyframes ledger-kind-pulse-0 {
+  from {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@keyframes ledger-kind-pulse-1 {
+  from {
+    box-shadow: 0 0 0 0
+      color-mix(in srgb, var(--interactive-accent) 60%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ledger-form .ledger-amount.is-auto-0,
+  .ledger-form .ledger-amount.is-auto-1 {
+    animation: none;
+  }
+}
+
+/* Row 2: the payee is the title of the transaction. */
+.ledger-form .ledger-field.ledger-payee {
+  height: calc(var(--ledger-row-h) + 4px);
+}
+
+.ledger-form .ledger-payee-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-left: 11px;
+  color: var(--text-faint);
+}
+
+.ledger-form .ledger-field.ledger-payee input[type='text'] {
+  padding-left: 8px;
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+.ledger-form .ledger-field.ledger-payee input::placeholder {
+  font-weight: 400;
+}
+
+/* Row 3: one joined box with From and the To line(s). */
+.ledger-form .ledger-accounts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--ledger-radius);
+  background: var(--background-modifier-form-field);
+  overflow: hidden;
+}
+
+.ledger-form .ledger-accounts .ledger-field {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ledger-form .ledger-accounts .ledger-field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+.ledger-form .ledger-accounts .ledger-field.ledger-line {
+  flex: 1 1 auto;
+}
+
+.ledger-form .ledger-accounts .ledger-field input[type='text'] {
+  font-size: var(--font-ui-small);
+}
+
+.ledger-form .ledger-accounts-to {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ledger-form .ledger-accounts-to > * + * {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ledger-form .ledger-line-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.ledger-form .ledger-accounts.is-multi {
+  --ledger-row-h: 36px;
+}
+
+.ledger-form .ledger-accounts.is-multi .ledger-line-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5em 26px;
+}
+
+.ledger-form.is-wide .ledger-accounts.is-multi .ledger-line-row {
+  grid-template-columns: minmax(0, 1fr) 6em 28px;
+}
+
+.ledger-form .ledger-accounts .ledger-field.ledger-line-amount {
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+.ledger-form .ledger-field.ledger-line-amount input[type='text'] {
+  padding: 0 8px;
+}
+
+.ledger-form .ledger-field input::placeholder {
+  color: var(--text-faint);
+}
+
+.ledger-form button.ledger-line-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ledger-form button.ledger-line-remove:hover {
+    color: var(--text-error);
+    background: transparent;
+  }
+}
+
+/* A memo sits under its account line, smaller and set apart by a dashed rule. */
+.ledger-form .ledger-accounts .ledger-field.ledger-memo {
+  height: 28px;
+  border-top: 1px dashed var(--background-modifier-border);
+}
+
+.ledger-form .ledger-memo .ledger-pre {
+  justify-content: flex-end;
+  background: transparent;
+  border-right: none;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.ledger-form .ledger-accounts .ledger-memo input[type='text'] {
+  font-size: var(--font-ui-smaller);
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.ledger-form .ledger-addrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 10px 0 6px;
+  font-size: var(--font-ui-smaller);
+}
+
+.ledger-form button.ledger-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  margin: 0;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.ledger-form .ledger-balance.is-balanced {
+  color: var(--color-green);
+}
+
+.ledger-form .ledger-balance.is-left {
+  color: var(--text-warning, var(--color-orange));
+}
+
+.ledger-form .ledger-balance.is-over {
+  color: var(--text-error);
+}
+
+/* Wide: From and To side by side; with a split, From is narrower. */
+.ledger-form.is-wide .ledger-accounts {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ledger-form.is-wide .ledger-accounts.is-multi {
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+}
+
+.ledger-form.is-wide .ledger-accounts-to {
+  border-top: none;
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+/* The note shown when the accounts decide the type. */
+.ledger-form-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.ledger-form-note svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--interactive-accent);
+}
+
+/* Row 4: extras as chips; dashed while unused, filled once set. */
+.ledger-form .ledger-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ledger-form .ledger-chips button.ledger-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px dashed var(--background-modifier-border-hover);
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ledger-form .ledger-chips button.ledger-chip:hover {
+    color: var(--text-normal);
+    border-color: var(--interactive-accent);
+    background: transparent;
+  }
+}
+
+.ledger-form .ledger-chips button.ledger-chip.is-on {
+  border: 1px solid var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  color: var(--text-normal);
+}
+
+.ledger-form .ledger-chips .ledger-tag,
+.ledger-form .ledger-chips .ledger-recurring,
+.ledger-form .ledger-chips .ledger-link {
+  height: 28px;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: normal;
+}
+
+.ledger-form .ledger-chips .ledger-link.missing {
+  border-style: dashed;
+  border-color: var(--text-error);
+  color: var(--text-error);
+}
+
+.ledger-form-error {
+  padding: 0 2px;
+  font-size: var(--font-ui-small);
+  color: var(--text-error);
+}
+
+/* Row 5: buttons. */
+.ledger-form .ledger-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ledger-form .ledger-form-actions button {
+  margin: 0;
+}
+
+.ledger-form .ledger-form-actions button.ledger-form-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-error);
+}
+
+/* Narrow forms show only the bin icon. */
+.ledger-form:not(.is-wide) .ledger-form-delete span {
+  display: none;
+}
+
+.ledger-form-hint {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* The form inside a dashboard card. */
+.ledger-card-form {
+  padding: 12px 10px;
+}
+
+/*
+Add to Ledger window: a dialog on desktop, a bottom sheet on phones. The
+window tracks the on-screen keyboard (--ledger-keyboard, set in
+src/modals.ts) so the sheet always sits right above it.
+*/
+
+.ledger-modal {
+  width: min(600px, calc(100vw - 32px));
+}
+
+/* The form has its own title and Cancel button, so the window needs neither
+   Obsidian's header nor its × (.modal-close-button, or .modal-header-button
+   in newer versions). Esc and a click outside still close it, asking first
+   about unsaved changes. */
+.ledger-modal .modal-header,
+.ledger-modal .modal-header-button,
+.ledger-modal .modal-close-button {
+  display: none !important;
+}
+
+.ledger-modal .ledger-form-title {
+  padding-right: 0;
+}
+
+.is-mobile .modal-container.ledger-modal-container {
+  box-sizing: border-box;
+  padding-bottom: var(--ledger-keyboard, 0px);
+}
+
+.is-phone .modal-container.ledger-modal-container {
+  align-items: flex-end !important;
+}
+
+.is-phone .ledger-modal {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: calc(100% - var(--safe-area-inset-top, 0px) - 8px) !important;
+  margin: 0 !important;
+  top: auto !important;
   transform: none !important;
-  max-height: calc(100vh - 16px) !important;
+  border-radius: 14px 14px 0 0 !important;
   overflow-y: auto !important;
 }
 
-/* Move the content (heading + form) up within the window so there is less
- * empty space between the top of the window and the "Add to Ledger" text. The
- * close "x" is positioned separately and stays in the corner. Increase this
- * value to push the content down, decrease it to move the content further up. */
-.is-mobile .ledger-modal .modal-content {
-  padding-top: 0px;
+.is-phone .ledger-modal .modal-content {
+  padding-bottom: max(var(--safe-area-inset-bottom, 0px), 8px);
 }
 
-.is-mobile .ledger-modal h2 {
-  margin-top: 0.2em;
+/* On phones and tablets the buttons stay pinned to the bottom of the window,
+   right above the keyboard, while the fields scroll if they do not fit. */
+.is-mobile .ledger-modal {
+  overflow-y: auto !important;
+}
+
+.is-mobile .ledger-modal .ledger-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-bottom: 8px;
+  background: var(--modal-background, var(--background-primary));
+}
+
+.ledger-keyboard-open .ledger-modal .modal-content {
+  padding-bottom: 0 !important;
+}
+
+/* Little room above the keyboard (a phone in landscape): use all of it. */
+.ledger-sheet-short .ledger-modal {
+  max-height: 100% !important;
+  border-radius: 0 !important;
+}
+
+.ledger-sheet-short .ledger-modal .ledger-form-title {
+  display: none;
 }
 
 .is-mobile .remove-row {

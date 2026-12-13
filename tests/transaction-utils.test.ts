@@ -760,6 +760,45 @@ describe('filterTransactions', () => {
 });
 
 describe('getAccountsForPayee()', () => {
+  const kindOf = (kind: 'expense' | 'income' | 'transfer') => ({
+    kind,
+    incomePrefix: 'Income',
+    expensePrefix: 'Expenses',
+  });
+
+  test('With a type, only transactions of that type are used', () => {
+    const contents = `2021-01-01 ACME
+    Expenses:Office    $20.00
+    Assets:Checking
+
+2021-02-01 ACME
+    Assets:Checking    $500.00
+    Income:Consulting`;
+    const txCache = parse(contents, settingsWithDefaults({}));
+    expect(txCache.parsingErrors).toEqual([]);
+    expect(
+      getAccountsForPayee(txCache.transactions, 'ACME', kindOf('expense')),
+    ).toEqual(['Expenses:Office', 'Assets:Checking']);
+    expect(
+      getAccountsForPayee(txCache.transactions, 'ACME', kindOf('income')),
+    ).toEqual(['Assets:Checking', 'Income:Consulting']);
+    // Without a type the most recent one wins, as before.
+    expect(getAccountsForPayee(txCache.transactions, 'ACME')).toEqual([
+      'Assets:Checking',
+      'Income:Consulting',
+    ]);
+  });
+
+  test('With a type the payee was never used with, nothing is filled', () => {
+    const contents = `2021-01-01 ACME
+    Expenses:Office    $20.00
+    Assets:Checking`;
+    const txCache = parse(contents, settingsWithDefaults({}));
+    expect(
+      getAccountsForPayee(txCache.transactions, 'ACME', kindOf('transfer')),
+    ).toEqual([]);
+  });
+
   test('When the payee has not been used before', () => {
     const contents = `2021-01-01 Starbucks
     Expenses:Food:Coffee    $5.00

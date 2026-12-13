@@ -4,6 +4,11 @@ import { EnhancedTransaction } from './parser';
 import { RecurringTransaction } from './recurring';
 import { emptyTransaction } from './transaction-utils';
 import { EditTransaction } from './ui/EditTransaction';
+import {
+  keyboardOpen,
+  onVisibleAreaChange,
+  visibleBounds,
+} from './ui/viewport';
 import { App, Modal } from 'obsidian';
 import React from 'react';
 import ReactDOM from 'react-dom';
@@ -174,6 +179,7 @@ export class AddExpenseModal extends Modal {
   private discardPromptOpen = false;
   // Set while the (already hidden) form is waiting to be torn down.
   private closing = false;
+  private stopWatchingViewport?: () => void;
 
   constructor(
     plugin: LedgerPlugin,
@@ -204,12 +210,18 @@ export class AddExpenseModal extends Modal {
     );
     this.containerEl.addEventListener('click', this.onOutsideClick, true);
 
+    // Keep the form above the on-screen keyboard (see styles.css).
+    this.updateVisibleArea();
+    this.stopWatchingViewport = onVisibleAreaChange(this.updateVisibleArea);
+
     ReactDOM.render(
       React.createElement(EditTransaction, {
         currencySymbol: this.plugin.settings.currencySymbol,
         initialState: this.initialState,
         initialRecurring: this.initialRecurring,
         operation: this.operation,
+        variant: 'modal',
+        autoFocus: this.operation === 'new',
         updater: this.updater,
         txCache: this.plugin.txCache,
         incomeAccountsPrefix: this.plugin.settings.incomeAccountsPrefix,
@@ -219,12 +231,15 @@ export class AddExpenseModal extends Modal {
         },
         // Saving or deleting closes the form without asking.
         close: () => this.closeWithoutPrompt(),
+        // Cancel behaves like ×: it asks first if there are unsaved changes.
+        onCancel: () => this.close(),
       }),
       this.contentEl,
     );
   };
 
   public onClose = (): void => {
+    this.stopWatchingViewport?.();
     this.containerEl.removeEventListener(
       'pointerdown',
       this.onOutsidePointerDown,
@@ -282,6 +297,25 @@ export class AddExpenseModal extends Modal {
     this.containerEl.style.display = 'none';
     window.setTimeout(() => super.close(), 0);
   }
+
+  /**
+   * updateVisibleArea tells the stylesheet how much of the screen the
+   * on-screen keyboard covers (--ledger-keyboard) and marks the window as
+   * short when little room is left above it (a phone in landscape), so the
+   * sheet can drop its title and use all of it.
+   */
+  private readonly updateVisibleArea = (): void => {
+    const bounds = visibleBounds();
+    const covered = Math.max(0, window.innerHeight - bounds.bottom);
+    this.containerEl.style.setProperty('--ledger-keyboard', `${covered}px`);
+    // The keyboard covers the phone's bottom safe area, so the sheet does not
+    // need to keep clear of it while the keyboard is up.
+    this.containerEl.toggleClass('ledger-keyboard-open', keyboardOpen());
+    this.containerEl.toggleClass(
+      'ledger-sheet-short',
+      bounds.bottom - bounds.top < 340,
+    );
+  };
 
   private readonly isOutside = (e: Event): boolean =>
     !this.modalEl.contains(e.target as Node);

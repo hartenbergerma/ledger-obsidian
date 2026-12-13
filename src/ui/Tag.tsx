@@ -281,7 +281,7 @@ export const TagSelect: React.FC<{
       <TagSelectStyle>
         <button
           type="button"
-          className="ledger-tag-button"
+          className="ledger-tag-button ledger-chip"
           onClick={() => {
             setOpen(true);
             window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -289,7 +289,8 @@ export const TagSelect: React.FC<{
           title="Tag this transaction"
           aria-label="Tag this transaction"
         >
-          <TagIcon size={18} />
+          <TagIcon size={14} />
+          <span>Tag</span>
         </button>
       </TagSelectStyle>
     );

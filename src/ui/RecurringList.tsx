@@ -27,8 +27,8 @@ import {
   fromToLabels,
   kindLabel,
   useCardLayout,
-  useEditingCard,
 } from './CardList';
+import { InlineForm, useInlineEditor } from './InlineEditor';
 import { RecurringIcon, summarizeRecurrence } from './Recurring';
 import React from 'react';
 import styled from 'styled-components';
@@ -411,9 +411,11 @@ const RecurringEntry: React.FC<{
   row: RecurringRow;
   layout: CardLayout;
   updater: LedgerModifier;
-  editing: boolean;
-  onEditOpen: () => () => void;
-}> = ({ row, layout, updater, editing, onEditOpen }): JSX.Element => {
+  txCache: TransactionCache;
+  settings: ISettings;
+}> = ({ row, layout, updater, txCache, settings }): JSX.Element => {
+  const editor = useInlineEditor();
+  const key = `rt:${row.rt.id}`;
   const parts = recurringParts(row);
   const actions = <RecurringActions row={row} updater={updater} />;
 
@@ -477,13 +479,36 @@ const RecurringEntry: React.FC<{
     );
   }
 
+  if (editor && editor.openKey === key) {
+    return (
+      <div className="ledger-card is-editing">
+        <div
+          className={`ledger-card-head ${row.kindClass}`}
+          title={row.kindTitle}
+          aria-label="Close the form"
+          {...cardEditProps(() => editor.request(null))}
+        >
+          {body}
+        </div>
+        <InlineForm
+          editor={editor}
+          updater={updater}
+          txCache={txCache}
+          settings={settings}
+          operation="modify"
+          recurring={row.rt}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`ledger-card ${row.kindClass}${editing ? ' is-editing' : ''}`}
+      className={`ledger-card ${row.kindClass}`}
       title={row.kindTitle}
       aria-label={`Edit recurring ${row.rt.payee}`}
       {...cardEditProps(() =>
-        updater.openRecurringEditModal(row.rt, onEditOpen()),
+        editor ? editor.request(key) : updater.openRecurringEditModal(row.rt),
       )}
     >
       {body}
@@ -535,7 +560,6 @@ export const RecurringList: React.FC<{
     visible,
     chooseRecurringLayout,
   );
-  const editing = useEditingCard();
 
   if (rows.length === 0) {
     return null;
@@ -553,8 +577,8 @@ export const RecurringList: React.FC<{
           row={row}
           layout={choice.layout}
           updater={props.updater}
-          editing={editing.editingKey === row.rt.id}
-          onEditOpen={() => editing.open(row.rt.id)}
+          txCache={props.txCache}
+          settings={props.settings}
         />
       ))}
       {rows.length > visible.length ? (
