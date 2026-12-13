@@ -1,4 +1,4 @@
-import { roundCents } from './generic-utils';
+import { prefixEditDistanceWithin, roundCents } from './generic-utils';
 import {
   Commentline,
   EnhancedExpenseLine,
@@ -448,8 +448,9 @@ export const getAccountsForPayee = (
  * - tags: tokens beginning with `#`. Every tag must match. `#recurring`
  *   matches anything recurring, and `#recurring-<id>` the transactions of one
  *   schedule (and that schedule itself).
- * - words: every other token. Every word must appear (case-insensitively) in
- *   the payee, the memo or a per-posting memo.
+ * - words: every other token. Every word must appear in the payee, the memo
+ *   or a per-posting memo. Matching ignores case and accents and tolerates
+ *   typos (see wordMatches).
  *
  * For example `#dog food` matches entries tagged `#dog` whose payee or memo
  * contains "food".
@@ -508,6 +509,43 @@ export const searchableRecurring = (rt: {
   recurringId: rt.id,
 });
 
+/** normalizeForSearch lowercases text and strips accents ("Café" → "cafe"). */
+const normalizeForSearch = (text: string): string =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '');
+
+/**
+ * maxTypos is how many edits a search word may be away from the text it
+ * matches. Short words must match exactly to avoid noise.
+ */
+const maxTypos = (word: string): number =>
+  word.length <= 3 ? 0 : word.length <= 6 ? 1 : 2;
+
+/**
+ * wordMatches reports whether a (normalized) search word matches a
+ * (normalized) haystack: either it appears anywhere in it, or it is within a
+ * few typos of the start of one of the haystack's words, so "amzon" finds
+ * "Amazon" and "liefr" finds "Lieferando".
+ */
+export const wordMatches = (word: string, haystack: string): boolean => {
+  if (haystack.includes(word)) {
+    return true;
+  }
+  const max = maxTypos(word);
+  if (max === 0) {
+    return false;
+  }
+  return haystack
+    .split(/[^\p{L}\p{N}]+/u)
+    .some(
+      (token) =>
+        token.length >= word.length - max &&
+        prefixEditDistanceWithin(word, token, max),
+    );
+};
+
 export const matchesSearch = (
   entry: Searchable,
   query: SearchQuery,
@@ -536,9 +574,11 @@ export const matchesSearch = (
     getMemoFromComment(entry.comment),
     ...entry.expenselines.map((line) => line.comment ?? ''),
   ]
-    .join('\n')
-    .toLowerCase();
-  return query.words.every((word) => haystack.includes(word));
+    .join('\n');
+  const normalized = normalizeForSearch(haystack);
+  return query.words.every((word) =>
+    wordMatches(normalizeForSearch(word), normalized),
+  );
 };
 
 /**

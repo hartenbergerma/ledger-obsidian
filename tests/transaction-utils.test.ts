@@ -663,6 +663,35 @@ describe('filterTransactions', () => {
       expect(search('lamp')).toEqual([receipt]);
     });
 
+    test('tolerates typos, prefixes and accents', () => {
+      const fuzzy = [
+        mk('Amazon'),
+        mk('Lieferando', 'pizza'),
+        mk('Café Müller'),
+        mk('Jon'),
+      ];
+      const find = (q: string): string[] =>
+        fuzzy
+          .filter((tx) =>
+            matchesSearch(searchableTx(tx), parseSearchQuery(q)),
+          )
+          .map((tx) => tx.value.payee);
+      expect(find('amzon')).toEqual(['Amazon']);
+      expect(find('lieferndo')).toEqual(['Lieferando']);
+      expect(find('liefr pizza')).toEqual(['Lieferando']);
+      expect(find('liefr pasta')).toEqual([]);
+      expect(find('muller')).toEqual(['Café Müller']);
+      expect(find('cafe')).toEqual(['Café Müller']);
+      // Short words must match exactly.
+      expect(find('joe')).toEqual([]);
+      expect(find('jon')).toEqual(['Jon']);
+    });
+
+    test('a tag combines with a fuzzy word', () => {
+      expect(search('#dog fressnap')).toEqual([dogFood]);
+      expect(search('#cat fresnapf')).toEqual([catFood]);
+    });
+
     test('the link is not searched', () => {
       expect(search('receipts')).toEqual([]);
     });
