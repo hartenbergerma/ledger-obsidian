@@ -18,18 +18,14 @@ import { ChartSegment } from './chartInteraction';
 import { DateRangeSelector } from './DateRangeSelector';
 import { NetWorthVisualization } from './NetWorthVisualization';
 import { ParseErrors } from './ParseErrors';
-import { MobileRecurringList, RecurringList } from './RecurringList';
+import { RecurringList } from './RecurringList';
 import {
   FlexContainer,
   FlexFloatRight,
   FlexMainContent,
   FlexShrink,
 } from './SharedStyles';
-import {
-  MobileTransactionList,
-  RecentTransactionList,
-  TransactionList,
-} from './TransactionList';
+import { TransactionList } from './TransactionList';
 import { Step, Steps } from 'intro.js-react';
 import { Moment } from 'moment';
 import { Platform } from 'obsidian';
@@ -273,7 +269,7 @@ const MobileDashboard: React.FC<{
       )}
 
       <h2>Transactions</h2>
-      <MobileTransactionList
+      <TransactionList
         currencySymbol={props.settings.currencySymbol}
         settings={props.settings}
         showFuture={dateRange === 'all'}
@@ -288,10 +284,11 @@ const MobileDashboard: React.FC<{
         onClearSegment={() => setSelectedSegment(null)}
       />
 
-      <MobileRecurringList
+      <RecurringList
         txCache={props.txCache}
         updater={props.updater}
         settings={props.settings}
+        pageSize={5}
       />
     </MobileStyles>
   );
@@ -378,63 +375,45 @@ const DesktopDashboard: React.FC<{
             <ParseErrors txCache={props.txCache} />
           ) : null}
           {selectedAccounts.length === 0 ? (
-            <>
-              <NetWorthVisualization
-                dailyAccountBalanceMap={dailyAccountBalanceMap}
-                startDate={startDate}
-                endDate={endDate}
-                interval={interval}
-                txCache={props.txCache}
-                currencySymbol={props.settings.currencySymbol}
-                selectedSegment={selectedSegment}
-                setSelectedSegment={setSelectedSegment}
-              />
-              <RecentTransactionList
-                currencySymbol={props.settings.currencySymbol}
-                settings={props.settings}
-                showFuture={dateRange === 'all'}
-                txCache={props.txCache}
-                updater={props.updater}
-                selectedTag={selectedTag}
-                onToggleTag={toggleTag}
-                startDate={startDate}
-                endDate={endDate}
-                segment={selectedSegment}
-                onClearSegment={() => setSelectedSegment(null)}
-              />
-            </>
+            <NetWorthVisualization
+              dailyAccountBalanceMap={dailyAccountBalanceMap}
+              startDate={startDate}
+              endDate={endDate}
+              interval={interval}
+              txCache={props.txCache}
+              currencySymbol={props.settings.currencySymbol}
+              selectedSegment={selectedSegment}
+              setSelectedSegment={setSelectedSegment}
+            />
           ) : (
-            <>
-              <AccountVisualization
-                dailyAccountBalanceMap={dailyAccountBalanceMap}
-                allAccounts={props.txCache.accounts}
-                selectedAccounts={selectedAccounts}
-                startDate={startDate}
-                endDate={endDate}
-                interval={interval}
-                currencySymbol={props.settings.currencySymbol}
-                selectedSegment={selectedSegment}
-                setSelectedSegment={setSelectedSegment}
-              />
-              <TransactionList
-                currencySymbol={props.settings.currencySymbol}
-                settings={props.settings}
-                showFuture={dateRange === 'all'}
-                txCache={props.txCache}
-                updater={props.updater}
-                selectedAccounts={selectedAccounts}
-                setSelectedAccount={(account: string) =>
-                  setSelectedAccounts([account])
-                }
-                selectedTag={selectedTag}
-                onToggleTag={toggleTag}
-                startDate={startDate}
-                endDate={endDate}
-                segment={selectedSegment}
-                onClearSegment={() => setSelectedSegment(null)}
-              />
-            </>
+            <AccountVisualization
+              dailyAccountBalanceMap={dailyAccountBalanceMap}
+              allAccounts={props.txCache.accounts}
+              selectedAccounts={selectedAccounts}
+              startDate={startDate}
+              endDate={endDate}
+              interval={interval}
+              currencySymbol={props.settings.currencySymbol}
+              selectedSegment={selectedSegment}
+              setSelectedSegment={setSelectedSegment}
+            />
           )}
+          <h2>Transactions</h2>
+          <TransactionList
+            currencySymbol={props.settings.currencySymbol}
+            settings={props.settings}
+            showFuture={dateRange === 'all'}
+            pageSize={20}
+            txCache={props.txCache}
+            updater={props.updater}
+            selectedAccounts={selectedAccounts}
+            selectedTag={selectedTag}
+            onToggleTag={toggleTag}
+            startDate={startDate}
+            endDate={endDate}
+            segment={selectedSegment}
+            onClearSegment={() => setSelectedSegment(null)}
+          />
           <RecurringList
             txCache={props.txCache}
             updater={props.updater}

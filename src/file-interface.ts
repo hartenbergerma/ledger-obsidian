@@ -145,8 +145,13 @@ export class LedgerModifier {
   /**
    * promptDeleteTransaction asks the user to confirm before permanently
    * deleting a transaction, so that nothing is removed by an accidental click.
+   * onDeleted runs once the user has confirmed (e.g. to close the edit form the
+   * deletion was started from).
    */
-  public promptDeleteTransaction(tx: EnhancedTransaction): void {
+  public promptDeleteTransaction(
+    tx: EnhancedTransaction,
+    onDeleted?: () => void,
+  ): void {
     new ConfirmModal(
       this.plugin.app,
       'Delete transaction',
@@ -156,6 +161,7 @@ export class LedgerModifier {
       'Delete',
       () => {
         this.deleteTransaction(tx);
+        onDeleted?.();
       },
     ).open();
   }
@@ -309,8 +315,12 @@ export class LedgerModifier {
 
   /**
    * promptDeleteRecurring confirms before deleting a recurring schedule.
+   * onDeleted runs once the user has confirmed.
    */
-  public promptDeleteRecurring(rt: RecurringTransaction): void {
+  public promptDeleteRecurring(
+    rt: RecurringTransaction,
+    onDeleted?: () => void,
+  ): void {
     new ConfirmModal(
       this.plugin.app,
       'Delete recurring transaction',
@@ -318,6 +328,7 @@ export class LedgerModifier {
       'Delete',
       () => {
         this.deleteRecurring(rt);
+        onDeleted?.();
       },
     ).open();
   }

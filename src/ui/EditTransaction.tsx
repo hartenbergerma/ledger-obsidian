@@ -1,5 +1,5 @@
-import { roundCents } from '../generic-utils';
 import { LedgerModifier } from '../file-interface';
+import { roundCents } from '../generic-utils';
 import { Operation } from '../modals';
 import {
   EnhancedExpenseLine,
@@ -417,6 +417,11 @@ const FormStyles = styled.div`
     gap: 12px;
   }
 
+  /* Delete sits apart from the navigation buttons, on the far right. */
+  .ledger-form-delete {
+    margin-left: auto;
+  }
+
   /* A required field that is missing a value shows a "!" to its left rather
    * than error text below it, so the layout does not shift vertically. */
   .ledger-required-field {
@@ -559,6 +564,31 @@ export const EditTransaction: React.FC<{
   );
   const [page, setPage] = React.useState(1);
 
+  // Editing an existing transaction or schedule offers a Delete button (the
+  // lists themselves have no delete buttons). The user confirms first; the form
+  // only closes once the deletion is confirmed.
+  const canDelete =
+    props.operation === 'modify' &&
+    (!!recurringEdit || props.initialState.block.firstLine >= 0);
+  const deleteButton = canDelete ? (
+    <button
+      type="button"
+      className="mod-warning ledger-form-delete"
+      onClick={() => {
+        if (recurringEdit) {
+          props.updater.promptDeleteRecurring(recurringEdit, props.close);
+        } else {
+          props.updater.promptDeleteTransaction(
+            props.initialState,
+            props.close,
+          );
+        }
+      }}
+    >
+      Delete
+    </button>
+  ) : null;
+
   // When editing a recurring transaction, present it to the rest of the form as
   // if it were a regular transaction so the existing pre-fill logic applies.
   const effectiveInitial: EnhancedTransaction = recurringEdit
@@ -659,16 +689,14 @@ export const EditTransaction: React.FC<{
         ]
       : effectiveInitial.value.expenselines
           .filter((line): line is EnhancedExpenseLine => 'account' in line)
-          .map(
-            (line, i): Line => ({
-              id: i,
-              account: line.account,
-              amount: line.amount.toFixed(2),
-              comment: line.comment || '',
-              reconcile: line.reconcile,
-              currency: line.currency,
-            }),
-          ),
+          .map((line, i): Line => ({
+            id: i,
+            account: line.account,
+            amount: line.amount.toFixed(2),
+            comment: line.comment || '',
+            reconcile: line.reconcile,
+            currency: line.currency,
+          })),
   };
 
   return (
@@ -1062,36 +1090,39 @@ export const EditTransaction: React.FC<{
 
             <Margin>
               {page === 1 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    let hadError = false;
-                    if (formik.values.total === '') {
-                      formik.setFieldTouched('total', true, true);
-                      formik.validateForm();
-                      hadError = true;
-                    }
+                <div className="formButtons">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      let hadError = false;
+                      if (formik.values.total === '') {
+                        formik.setFieldTouched('total', true, true);
+                        formik.validateForm();
+                        hadError = true;
+                      }
 
-                    if (
-                      formik.values.txType !== 'transfer' &&
-                      formik.values.payee === ''
-                    ) {
-                      formik.setFieldTouched('payee', true, true);
-                      formik.validateForm();
-                      hadError = true;
-                    }
+                      if (
+                        formik.values.txType !== 'transfer' &&
+                        formik.values.payee === ''
+                      ) {
+                        formik.setFieldTouched('payee', true, true);
+                        formik.validateForm();
+                        hadError = true;
+                      }
 
-                    if (!hadError) {
-                      // The final expense line should be set to the opposite of the total
-                      const lastI = formik.values.lines.length - 1;
-                      const inverse = -1 * parseFloat(formik.values.total);
-                      formik.values.lines[lastI].amount = inverse.toFixed(2);
-                      setPage(page + 1);
-                    }
-                  }}
-                >
-                  Next
-                </button>
+                      if (!hadError) {
+                        // The final expense line should be set to the opposite of the total
+                        const lastI = formik.values.lines.length - 1;
+                        const inverse = -1 * parseFloat(formik.values.total);
+                        formik.values.lines[lastI].amount = inverse.toFixed(2);
+                        setPage(page + 1);
+                      }
+                    }}
+                  >
+                    Next
+                  </button>
+                  {deleteButton}
+                </div>
               )}
               {page === 2 && (
                 <div className="formButtons">
@@ -1106,6 +1137,7 @@ export const EditTransaction: React.FC<{
                   <button type="submit" disabled={formik.isSubmitting}>
                     Submit
                   </button>
+                  {deleteButton}
                 </div>
               )}
             </Margin>

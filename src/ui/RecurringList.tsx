@@ -8,8 +8,18 @@ import {
   RecurringTransaction,
 } from '../recurring';
 import { ISettings } from '../settings';
-import { getTotal } from '../transaction-utils';
-import { DeleteIcon, EditIcon } from './ActionIcons';
+import { getTotal, getTransactionKind } from '../transaction-utils';
+import {
+  CARD_GAP,
+  cardEditProps,
+  CardLayout,
+  CardLayoutChoice,
+  CardLayoutChooser,
+  cardListProps,
+  cardListStyles,
+  kindLabel,
+  useCardLayout,
+} from './CardList';
 import { RecurringIcon, summarizeRecurrence } from './Recurring';
 import React from 'react';
 import styled from 'styled-components';
@@ -43,10 +53,12 @@ const accountsFor = (
 };
 
 const RecurringStyles = styled.div`
+  ${cardListStyles}
   margin-top: 24px;
-  /* Match the regular transaction table's right padding so both tables are the
-   * same width. */
-  padding-right: 1rem;
+
+  .is-mobile & {
+    margin-top: 16px;
+  }
 
   .ledger-recurring-heading {
     display: flex;
@@ -58,64 +70,13 @@ const RecurringStyles = styled.div`
     stroke: var(--text-muted);
   }
 
-  table {
-    width: 100%;
-    border-spacing: 0;
-    border: 1px solid var(--background-modifier-border);
-  }
-
-  th {
-    text-align: left;
-    background: var(--background-primary-alt);
-  }
-
-  th,
-  td {
-    margin: 0;
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--background-modifier-border);
-  }
-
-  /* Keep the date and its "Due" pill together on one line so the first column
-     is wide enough for both. */
-  th:first-child,
-  td:first-child {
-    white-space: nowrap;
-  }
-
-  tr:last-child td {
-    border-bottom: 0;
-  }
-
-  tr:hover {
-    background: var(--background-secondary);
-  }
-
   .ledger-recurring-due {
     color: var(--text-on-accent);
     background: var(--interactive-accent);
     border-radius: 8px;
     padding: 0 7px;
-    font-size: 0.75em;
-    margin-left: 6px;
-  }
-
-  .ledger-recurring-actions {
-    white-space: nowrap;
-    text-align: right;
-  }
-
-  .ledger-recurring-actions .ledger-row-actions {
-    justify-content: flex-end;
-  }
-
-  .ledger-recurring-actions button {
-    margin: 0;
-  }
-
-  /* Highlight the Add/Skip button when the schedule is due. */
-  .ledger-recurring-accept.is-due {
-    box-shadow: 0 0 0 2px var(--interactive-accent);
+    font-size: 0.85em;
+    font-style: normal;
   }
 
   .ledger-recurring-average {
@@ -124,102 +85,92 @@ const RecurringStyles = styled.div`
     font-size: 0.85em;
   }
 
-  .ledger-recurring-more {
-    width: 100%;
-    margin-top: 8px;
-  }
-`;
-
-const MobileRecurringStyles = styled.div`
-  margin-top: 16px;
-
-  .ledger-recurring-heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  /* Wide: "from ➜ to" takes the remaining room between schedule and amount;
+     the schedule column is as wide as the longest schedule. */
+  &.ledger-card-layout-wide .ledger-card-row > .ledger-recurring-schedule {
+    width: var(--ledger-card-schedule-w, auto);
   }
 
-  .ledger-recurring-card {
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
-    padding: 8px 10px;
-    margin-bottom: 8px;
+  &.ledger-card-layout-wide .ledger-card-row > .ledger-card-accounts {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
-  .ledger-recurring-card-row {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-  }
-
-  .ledger-recurring-card-payee {
-    flex-grow: 1;
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    font-weight: bold;
-    overflow-wrap: anywhere;
-  }
-
-  .ledger-recurring-card-details {
-    color: var(--text-muted);
-    font-size: 0.85em;
-    margin-top: 4px;
-  }
-
-  .ledger-recurring-card-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-  }
-
-  /* The Add/Skip button lines up with the round edit/delete buttons (40px, from
-     the shared .is-mobile .ledger-row-action rule) and uses the same colour.
-     When the schedule is due it gets an accent border, matching the "Due"
-     pill. */
   .ledger-recurring-accept {
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  /* Highlight the Add/Skip button when the schedule is due. */
+  .ledger-recurring-accept.is-due {
+    box-shadow: 0 0 0 2px var(--interactive-accent);
+  }
+
+  /* On mobile the Add/Skip button is a larger, rounded touch target. When due
+     it gets an accent border, matching the "Due" pill. */
+  .is-mobile & .ledger-recurring-accept {
     height: 40px;
     padding: 0 16px;
     border-radius: 20px;
     background: var(--background-secondary);
     border: 1px solid transparent;
+    box-shadow: none;
   }
 
-  .ledger-recurring-accept:hover {
+  .is-mobile & .ledger-recurring-accept:hover {
     background: var(--background-modifier-hover);
   }
 
-  .ledger-recurring-accept.is-due {
+  .is-mobile & .ledger-recurring-accept.is-due {
     border-color: var(--interactive-accent);
   }
-
-  .ledger-recurring-due {
-    color: var(--text-on-accent);
-    background: var(--interactive-accent);
-    border-radius: 8px;
-    padding: 0 7px;
-    font-size: 0.75em;
-  }
-
-  .ledger-recurring-average {
-    margin: 0 0 12px;
-    color: var(--text-muted);
-    font-size: 0.85em;
-  }
-
-  .ledger-recurring-more {
-    width: 100%;
-  }
 `;
+
+/**
+ * chooseRecurringLayout returns the roomiest layout in which the recurring
+ * columns (next date, payee, schedule, "from ➜ to", amount) stay aligned
+ * across all cards.
+ */
+const chooseRecurringLayout: CardLayoutChooser = (
+  w,
+  fits,
+): CardLayoutChoice => {
+  const {
+    date = 0,
+    payee = 0,
+    schedule = 0,
+    accounts = 0,
+    details = 0,
+    total = 0,
+    actions = 0,
+  } = w;
+  if (
+    fits(date + payee + schedule + accounts + total + actions + 5 * CARD_GAP)
+  ) {
+    return { layout: 'wide', widths: { date, payee, schedule, total } };
+  }
+  // Medium: the left block is as wide as the longer of its two lines.
+  const left = Math.max(date + CARD_GAP + payee, details);
+  if (fits(left + total + actions + 2 * CARD_GAP)) {
+    return { layout: 'medium', widths: { date, total } };
+  }
+  // Tall: like medium, with the schedule and "from ➜ to" on separate lines.
+  const tallLeft = Math.max(date + CARD_GAP + payee, schedule, accounts);
+  if (fits(tallLeft + total + actions + 2 * CARD_GAP)) {
+    return { layout: 'tall', widths: { date, total } };
+  }
+  // Compact: everything stacked on the left, the amount with Add/Skip below it
+  // on the right.
+  return { layout: 'compact' };
+};
 
 interface RecurringRow {
   rt: RecurringTransaction;
   dueDate: string;
   due: boolean;
   total: string;
+  kindClass: string;
+  kindTitle: string;
   from: string;
   to: string;
   summary: string;
@@ -265,7 +216,11 @@ const RecurringAverage: React.FC<{
     return null;
   }
 
-  return <p className="ledger-recurring-average">Ø monthly recurring income/expenses: {parts.join(' / ')}</p>;
+  return (
+    <p className="ledger-recurring-average">
+      Ø monthly recurring income/expenses: {parts.join(' / ')}
+    </p>
+  );
 };
 
 const useRecurringRows = (
@@ -279,14 +234,19 @@ const useRecurringRows = (
       .map((rt): RecurringRow => {
         const { from, to } = accountsFor(rt);
         const dueDate = effectiveDueDate(rt, country);
+        const tx = materializeTransaction(rt, dueDate);
+        const kind = getTransactionKind(
+          tx,
+          settings.incomeAccountsPrefix,
+          settings.expenseAccountsPrefix,
+        );
         return {
           rt,
           dueDate,
           due: isDue(rt, today, country),
-          total: getTotal(
-            materializeTransaction(rt, dueDate),
-            settings.currencySymbol,
-          ),
+          total: getTotal(tx, settings.currencySymbol),
+          kindClass: `ledger-kind-${kind}`,
+          kindTitle: kindLabel(kind),
           from,
           to,
           summary: summarize(rt),
@@ -299,192 +259,249 @@ const useRecurringRows = (
     txCache.recurringTransactions,
     settings.holidayCountry,
     settings.currencySymbol,
+    settings.incomeAccountsPrefix,
+    settings.expenseAccountsPrefix,
   ]);
 
 /**
+ * RecurringActions renders the Add/Skip button for a recurring transaction.
+ * Editing happens by clicking the card itself; deleting from the edit form.
+ */
+const RecurringActions: React.FC<{
+  row: RecurringRow;
+  updater: LedgerModifier;
+}> = ({ row, updater }): JSX.Element => (
+  <span className="ledger-card-actions">
+    <button
+      className={
+        row.due ? 'ledger-recurring-accept is-due' : 'ledger-recurring-accept'
+      }
+      onClick={() => updater.promptAcceptRecurring(row.rt)}
+    >
+      Add/Skip
+    </button>
+  </span>
+);
+
+interface RecurringParts {
+  date: JSX.Element;
+  payee: JSX.Element;
+  schedule: JSX.Element;
+  accounts: (inline: boolean) => JSX.Element;
+  details: JSX.Element;
+  total: JSX.Element;
+}
+
+/**
+ * recurringParts builds the individual pieces of a recurring card, so the same
+ * markup is used both for the visible card (in any layout) and for the hidden
+ * measuring copy.
+ */
+const recurringParts = (row: RecurringRow): RecurringParts => ({
+  date: (
+    <span className="ledger-card-date" data-measure="date">
+      {row.dueDate}
+      {row.due ? <span className="ledger-recurring-due">Due</span> : null}
+    </span>
+  ),
+  payee: (
+    <span className="ledger-card-payee" data-measure="payee">
+      <span className="ledger-card-payee-name">{row.rt.payee}</span>
+    </span>
+  ),
+  schedule: (
+    <span
+      className="ledger-card-text ledger-recurring-schedule"
+      data-measure="schedule"
+    >
+      {row.summary}
+    </span>
+  ),
+  accounts: (inline: boolean) => (
+    <span
+      className={`ledger-card-text ledger-card-accounts${
+        inline ? ' is-inline' : ''
+      }`}
+      data-measure="accounts"
+    >
+      <span>{row.from} ➜</span>
+      <span>{row.to}</span>
+    </span>
+  ),
+  // Medium: the schedule and the accounts share the line below the payee.
+  details: (
+    <span
+      className="ledger-card-text ledger-card-accounts is-inline"
+      data-measure="details"
+    >
+      <span>{row.summary} ·</span>
+      <span>{row.from} ➜</span>
+      <span>{row.to}</span>
+    </span>
+  ),
+  total: (
+    <span className="ledger-card-total" data-measure="total">
+      {row.total}
+    </span>
+  ),
+});
+
+const RecurringEntry: React.FC<{
+  row: RecurringRow;
+  layout: CardLayout;
+  updater: LedgerModifier;
+}> = ({ row, layout, updater }): JSX.Element => {
+  const parts = recurringParts(row);
+  const actions = <RecurringActions row={row} updater={updater} />;
+
+  let body: JSX.Element;
+  if (layout === 'wide') {
+    body = (
+      <div className="ledger-card-row">
+        {parts.date}
+        {parts.payee}
+        {parts.schedule}
+        {parts.accounts(true)}
+        {parts.total}
+        {actions}
+      </div>
+    );
+  } else if (layout === 'medium') {
+    body = (
+      <div className="ledger-card-row">
+        <div className="ledger-card-left">
+          <div className="ledger-card-top">
+            {parts.date}
+            {parts.payee}
+          </div>
+          {parts.details}
+        </div>
+        {parts.total}
+        {actions}
+      </div>
+    );
+  } else if (layout === 'tall') {
+    body = (
+      <div className="ledger-card-row">
+        <div className="ledger-card-left">
+          <div className="ledger-card-top">
+            {parts.date}
+            {parts.payee}
+          </div>
+          {parts.schedule}
+          {parts.accounts(true)}
+        </div>
+        {parts.total}
+        {actions}
+      </div>
+    );
+  } else {
+    body = (
+      <div className="ledger-card-body">
+        <div className="ledger-card-info">
+          {parts.date}
+          {parts.payee}
+          {parts.schedule}
+          {parts.accounts(false)}
+        </div>
+        <div className="ledger-card-side">
+          {parts.total}
+          {actions}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`ledger-card ${row.kindClass}`}
+      title={row.kindTitle}
+      aria-label={`Edit recurring ${row.rt.payee}`}
+      {...cardEditProps(() => updater.openRecurringEditModal(row.rt))}
+    >
+      {body}
+    </div>
+  );
+};
+
+/**
  * RecurringList renders the recurring transactions below the transaction list,
- * sorted by their next evaluation date. Due transactions can be added to the
- * ledger with one click, and every transaction can be edited or removed.
+ * sorted by their next evaluation date, as cards that adapt to the available
+ * width (see CardList). Due transactions can be added to the ledger with one
+ * click; clicking a card opens it for editing (with a Delete button).
  */
 export const RecurringList: React.FC<{
   txCache: TransactionCache;
   updater: LedgerModifier;
   settings: ISettings;
+  // How many schedules to show before "Show all".
+  pageSize?: number;
 }> = (props): JSX.Element | null => {
   const rows = useRecurringRows(props.txCache, props.settings);
   // Only the next few upcoming schedules are shown by default; "Show all"
   // expands the rest. The rows are sorted by due date, so the slice keeps the
   // soonest ones.
-  const [visibleCount, setVisibleCount] = React.useState(10);
+  const [visibleCount, setVisibleCount] = React.useState(props.pageSize ?? 10);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const measureRef = React.useRef<HTMLDivElement>(null);
 
-  if (rows.length === 0) {
-    return null;
-  }
-
-  return (
-    <RecurringStyles>
-      <h2 className="ledger-recurring-heading">
-        <RecurringIcon size={18} /> Recurring
-      </h2>
-      <RecurringAverage txCache={props.txCache} settings={props.settings} />
-      <table>
-        <thead>
-          <tr>
-            <th>Next</th>
-            <th>Payee</th>
-            <th>Schedule</th>
-            <th>Total</th>
-            <th>From Account</th>
-            <th>To Account</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {rows
-            .slice(0, visibleCount)
-            .map(({ rt, dueDate, due, total, from, to, summary }) => (
-              <tr key={rt.id}>
-                <td>
-                  {dueDate}
-                  {due ? (
-                    <span className="ledger-recurring-due">Due</span>
-                  ) : null}
-                </td>
-                <td>{rt.payee}</td>
-                <td>{summary}</td>
-                <td>{total}</td>
-                <td>{from}</td>
-                <td>{to}</td>
-                <td className="ledger-recurring-actions">
-                  <span className="ledger-row-actions">
-                    <button
-                      className={
-                        due
-                          ? 'ledger-recurring-accept is-due'
-                          : 'ledger-recurring-accept'
-                      }
-                      onClick={() => props.updater.promptAcceptRecurring(rt)}
-                    >
-                      Add/Skip
-                    </button>
-                    <button
-                      className="ledger-row-action"
-                      aria-label="Edit recurring transaction"
-                      title="Edit"
-                      onClick={() => props.updater.openRecurringEditModal(rt)}
-                    >
-                      <EditIcon />
-                    </button>
-                    <button
-                      className="ledger-row-action"
-                      aria-label="Delete recurring transaction"
-                      title="Delete"
-                      onClick={() => props.updater.promptDeleteRecurring(rt)}
-                    >
-                      <DeleteIcon />
-                    </button>
-                  </span>
-                </td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
-      {rows.length > visibleCount ? (
-        <button
-          className="ledger-recurring-more"
-          onClick={() => setVisibleCount(rows.length)}
-        >
-          Show all
-        </button>
-      ) : null}
-    </RecurringStyles>
+  const visible = React.useMemo(
+    () => rows.slice(0, visibleCount),
+    [rows, visibleCount],
   );
-};
-
-/**
- * MobileRecurringList is the card-based variant of RecurringList for the mobile
- * dashboard.
- */
-export const MobileRecurringList: React.FC<{
-  txCache: TransactionCache;
-  updater: LedgerModifier;
-  settings: ISettings;
-}> = (props): JSX.Element | null => {
-  const rows = useRecurringRows(props.txCache, props.settings);
-  // Mobile screens fit fewer entries, so start with a shorter list than the
-  // desktop table (which shows 10); "Show all" expands the rest. The rows are
-  // sorted by due date, so the slice keeps the soonest ones.
-  const [visibleCount, setVisibleCount] = React.useState(5);
+  const choice = useCardLayout(
+    rootRef,
+    measureRef,
+    visible,
+    chooseRecurringLayout,
+  );
 
   if (rows.length === 0) {
     return null;
   }
 
   return (
-    <MobileRecurringStyles>
+    <RecurringStyles ref={rootRef} {...cardListProps(choice)}>
       <h2 className="ledger-recurring-heading">
         <RecurringIcon size={18} /> Recurring
       </h2>
       <RecurringAverage txCache={props.txCache} settings={props.settings} />
-      {rows
-        .slice(0, visibleCount)
-        .map(({ rt, dueDate, due, total, from, to, summary }) => (
-          <div className="ledger-recurring-card" key={rt.id}>
-            <div className="ledger-recurring-card-row">
-              <span className="ledger-recurring-card-payee">
-                <span className="ledger-recurring-card-payee-name">
-                  {rt.payee}
-                </span>
-                {due ? <span className="ledger-recurring-due">Due</span> : null}
-              </span>
-              <span>{total}</span>
-            </div>
-            <div className="ledger-recurring-card-details">
-              {summary} · next {dueDate}
-            </div>
-            <div className="ledger-recurring-card-details">
-              {from} ➜ {to}
-            </div>
-            <div className="ledger-recurring-card-actions">
-              <button
-                className={
-                  due
-                    ? 'ledger-recurring-accept is-due'
-                    : 'ledger-recurring-accept'
-                }
-                onClick={() => props.updater.promptAcceptRecurring(rt)}
-              >
-                Add/Skip
-              </button>
-              <span className="ledger-row-actions">
-                <button
-                  className="ledger-row-action"
-                  aria-label="Edit recurring transaction"
-                  title="Edit"
-                  onClick={() => props.updater.openRecurringEditModal(rt)}
-                >
-                  <EditIcon />
-                </button>
-                <button
-                  className="ledger-row-action"
-                  aria-label="Delete recurring transaction"
-                  title="Delete"
-                  onClick={() => props.updater.promptDeleteRecurring(rt)}
-                >
-                  <DeleteIcon />
-                </button>
-              </span>
-            </div>
-          </div>
-        ))}
+      {visible.map((row) => (
+        <RecurringEntry
+          key={row.rt.id}
+          row={row}
+          layout={choice.layout}
+          updater={props.updater}
+        />
+      ))}
       {rows.length > visibleCount ? (
         <button
-          className="ledger-recurring-more"
+          className="ledger-card-more"
           onClick={() => setVisibleCount(rows.length)}
         >
           Show all
         </button>
       ) : null}
-    </MobileRecurringStyles>
+      <div className="ledger-card-measure" ref={measureRef} aria-hidden="true">
+        {visible.map((row) => {
+          const parts = recurringParts(row);
+          return (
+            <div key={row.rt.id} className={row.kindClass}>
+              {parts.date}
+              {parts.payee}
+              {parts.schedule}
+              {parts.accounts(true)}
+              {parts.details}
+              {parts.total}
+            </div>
+          );
+        })}
+        {visible.length > 0 ? (
+          <span data-measure="actions">
+            <RecurringActions row={visible[0]} updater={props.updater} />
+          </span>
+        ) : null}
+      </div>
+    </RecurringStyles>
   );
 };
