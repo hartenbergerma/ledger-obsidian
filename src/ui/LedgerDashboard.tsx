@@ -11,7 +11,7 @@ import {
 import { LedgerModifier } from '../file-interface';
 import type { TransactionCache } from '../parser';
 import { ISettings } from '../settings';
-import { isRecurringTag, RECURRING_TAG_FILTER } from '../transaction-utils';
+import { toggleSearchToken } from '../transaction-utils';
 import { AccountsList } from './AccountsList';
 import { AccountVisualization } from './AccountVisualization';
 import { ChartSegment } from './chartInteraction';
@@ -177,9 +177,11 @@ const MobileDashboard: React.FC<{
   } = useDateRange(props.txCache, 'month');
   const [selectedAccounts, setSelectedAccounts] = React.useState<string[]>([]);
   const [accountsExpanded, setAccountsExpanded] = React.useState(false);
-  const [selectedTag, setSelectedTag] = React.useState<string | null>(null);
-  const toggleTag = (tag: string): void =>
-    setSelectedTag((prev) => (prev === tag ? null : tag));
+  // The search text filters both the transaction and the recurring list.
+  // Clicking a tag or recurring pill adds (or removes) its token.
+  const [search, setSearch] = React.useState('');
+  const toggleToken = (token: string): void =>
+    setSearch((q) => toggleSearchToken(q, token));
   const [selectedSegment, setSelectedSegment] =
     React.useState<ChartSegment | null>(null);
 
@@ -189,22 +191,6 @@ const MobileDashboard: React.FC<{
   React.useEffect(() => {
     setSelectedSegment(null);
   }, [dateRange, startDate, endDate, selectedAccounts]);
-
-  // Clear the tag filter if the selected tag no longer exists (e.g. the last
-  // transaction with that tag was deleted or had its tag changed). The recurring
-  // filter remains valid while any recurring transaction exists.
-  React.useEffect(() => {
-    if (!selectedTag) {
-      return;
-    }
-    const stillValid =
-      selectedTag === RECURRING_TAG_FILTER
-        ? props.txCache.tags.some(isRecurringTag)
-        : props.txCache.tags.includes(selectedTag);
-    if (!stillValid) {
-      setSelectedTag(null);
-    }
-  }, [props.txCache.tags, selectedTag]);
 
   return (
     <MobileStyles>
@@ -272,8 +258,9 @@ const MobileDashboard: React.FC<{
         txCache={props.txCache}
         updater={props.updater}
         selectedAccounts={selectedAccounts}
-        selectedTag={selectedTag}
-        onToggleTag={toggleTag}
+        search={search}
+        onSearchChange={setSearch}
+        onToggleToken={toggleToken}
         startDate={startDate}
         endDate={endDate}
         segment={selectedSegment}
@@ -281,6 +268,7 @@ const MobileDashboard: React.FC<{
       />
 
       <RecurringList
+        search={search}
         txCache={props.txCache}
         updater={props.updater}
         settings={props.settings}
@@ -309,9 +297,11 @@ const DesktopDashboard: React.FC<{
     interval,
   } = useDateRange(props.txCache, 'month');
   const [selectedAccounts, setSelectedAccounts] = React.useState<string[]>([]);
-  const [selectedTag, setSelectedTag] = React.useState<string | null>(null);
-  const toggleTag = (tag: string): void =>
-    setSelectedTag((prev) => (prev === tag ? null : tag));
+  // The search text filters both the transaction and the recurring list.
+  // Clicking a tag or recurring pill adds (or removes) its token.
+  const [search, setSearch] = React.useState('');
+  const toggleToken = (token: string): void =>
+    setSearch((q) => toggleSearchToken(q, token));
   const [selectedSegment, setSelectedSegment] =
     React.useState<ChartSegment | null>(null);
 
@@ -321,22 +311,6 @@ const DesktopDashboard: React.FC<{
   React.useEffect(() => {
     setSelectedSegment(null);
   }, [dateRange, startDate, endDate, selectedAccounts]);
-
-  // Clear the tag filter if the selected tag no longer exists (e.g. the last
-  // transaction with that tag was deleted or had its tag changed). The recurring
-  // filter remains valid while any recurring transaction exists.
-  React.useEffect(() => {
-    if (!selectedTag) {
-      return;
-    }
-    const stillValid =
-      selectedTag === RECURRING_TAG_FILTER
-        ? props.txCache.tags.some(isRecurringTag)
-        : props.txCache.tags.includes(selectedTag);
-    if (!stillValid) {
-      setSelectedTag(null);
-    }
-  }, [props.txCache.tags, selectedTag]);
 
   // The accounts list is a side panel; everything else sits in the main
   // column in the same order as on mobile, starting with the time frame
@@ -404,14 +378,16 @@ const DesktopDashboard: React.FC<{
             txCache={props.txCache}
             updater={props.updater}
             selectedAccounts={selectedAccounts}
-            selectedTag={selectedTag}
-            onToggleTag={toggleTag}
+            search={search}
+            onSearchChange={setSearch}
+            onToggleToken={toggleToken}
             startDate={startDate}
             endDate={endDate}
             segment={selectedSegment}
             onClearSegment={() => setSelectedSegment(null)}
           />
           <RecurringList
+            search={search}
             txCache={props.txCache}
             updater={props.updater}
             settings={props.settings}

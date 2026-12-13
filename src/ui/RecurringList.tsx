@@ -8,7 +8,13 @@ import {
   RecurringTransaction,
 } from '../recurring';
 import { ISettings } from '../settings';
-import { getTotal, getTransactionKind } from '../transaction-utils';
+import {
+  getTotal,
+  getTransactionKind,
+  matchesSearch,
+  parseSearchQuery,
+  searchableRecurring,
+} from '../transaction-utils';
 import {
   CARD_GAP,
   cardEditProps,
@@ -149,8 +155,12 @@ const RecurringStyles = styled.div`
     box-shadow: none;
   }
 
-  .is-mobile & .ledger-recurring-accept:hover {
-    background: var(--background-modifier-hover);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .is-mobile & .ledger-recurring-accept:hover {
+      background: var(--background-modifier-hover);
+    }
   }
 
   .is-mobile & .ledger-recurring-accept.is-due {
@@ -493,8 +503,20 @@ export const RecurringList: React.FC<{
   settings: ISettings;
   // How many schedules to show before "Show all".
   pageSize?: number;
+  // The dashboard's search; only matching schedules are shown.
+  search?: string;
 }> = (props): JSX.Element | null => {
-  const rows = useRecurringRows(props.txCache, props.settings);
+  const allRows = useRecurringRows(props.txCache, props.settings);
+  const searching = (props.search ?? '').trim() !== '';
+  const rows = React.useMemo(() => {
+    if (!searching) {
+      return allRows;
+    }
+    const query = parseSearchQuery(props.search ?? '');
+    return allRows.filter((row) =>
+      matchesSearch(searchableRecurring(row.rt), query),
+    );
+  }, [allRows, props.search, searching]);
   // Only the next few upcoming schedules are shown by default; "Show all"
   // expands the rest. The rows are sorted by due date, so the slice keeps the
   // soonest ones.
@@ -502,9 +524,10 @@ export const RecurringList: React.FC<{
   const rootRef = React.useRef<HTMLDivElement>(null);
   const measureRef = React.useRef<HTMLDivElement>(null);
 
+  // While searching, every match is shown so none hides behind "Show all".
   const visible = React.useMemo(
-    () => rows.slice(0, visibleCount),
-    [rows, visibleCount],
+    () => (searching ? rows : rows.slice(0, visibleCount)),
+    [rows, visibleCount, searching],
   );
   const choice = useCardLayout(
     rootRef,
@@ -534,7 +557,7 @@ export const RecurringList: React.FC<{
           onEditOpen={() => editing.open(row.rt.id)}
         />
       ))}
-      {rows.length > visibleCount ? (
+      {rows.length > visible.length ? (
         <button
           className="ledger-card-more"
           onClick={() => setVisibleCount(rows.length)}

@@ -117,8 +117,12 @@ const ToolbarStyle = styled.div`
     line-height: 1;
   }
 
-  .ledger-search-clear:hover {
-    color: var(--text-normal);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .ledger-search-clear:hover {
+      color: var(--text-normal);
+    }
   }
 
   /* Expanded search: a search bar that grows up to a comfortable width. */
@@ -167,9 +171,14 @@ const SearchControl: React.FC<{
   onChange: (value: string) => void;
 }> = ({ open, onOpen, onClear, onEscape, value, onChange }): JSX.Element => {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+  // Only focus the input when the user opened the search with its button, not
+  // when it opens because a tag was clicked (which would pop up the keyboard
+  // on mobile).
+  const focusOnOpen = React.useRef(false);
 
   React.useEffect(() => {
-    if (open) {
+    if (open && focusOnOpen.current) {
+      focusOnOpen.current = false;
       inputRef.current?.focus();
     }
   }, [open]);
@@ -180,7 +189,10 @@ const SearchControl: React.FC<{
         <button
           type="button"
           className="ledger-search-button ledger-icon-button"
-          onClick={onOpen}
+          onClick={() => {
+            focusOnOpen.current = true;
+            onOpen();
+          }}
           title="Search and filter transactions"
           aria-label="Search and filter transactions"
         >
@@ -198,7 +210,7 @@ const SearchControl: React.FC<{
           ref={inputRef}
           type="text"
           className="ledger-search-input"
-          placeholder="Search payee or memo…"
+          placeholder="Search payee, memo or #tag…"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
@@ -211,8 +223,8 @@ const SearchControl: React.FC<{
         <button
           type="button"
           className="ledger-search-clear"
-          aria-label="Clear search"
-          title="Clear search"
+          aria-label={value === '' ? 'Close search' : 'Clear search'}
+          title={value === '' ? 'Close search' : 'Clear search'}
           // Keep focus in the input so the click never blurs (and closes) it.
           onPointerDown={(e) => e.preventDefault()}
           onMouseDown={(e) => e.preventDefault()}
@@ -258,44 +270,29 @@ const AddButton: React.FC<{ onClick: () => void }> = ({
 /**
  * TransactionToolbar renders the controls above a transaction list: a round
  * search/filter button on the left and a round "Add to Ledger" button on the
- * right (on both desktop and mobile). Clicking the search button reveals a search bar (searching the Payee
- * and memos) together with the tag filter; it only closes when the query is empty, no tag is
- * selected and the user leaves the field.
+ * right. The search bar and the tag filter open when the button is pressed or
+ * whenever the search holds something (e.g. after clicking a tag pill on a
+ * card). The search is the only filter: clicking a filter pill adds or
+ * removes its `#tag` token. It only closes via × (or Escape) while the search
+ * is empty; × and Escape on a non-empty search clear it first.
  */
 export const TransactionToolbar: React.FC<{
   allTags: string[];
-  selectedTag: string | null;
-  onToggleTag: (tag: string) => void;
   search: string;
   onSearchChange: (value: string) => void;
+  onToggleToken: (token: string) => void;
   onAdd: () => void;
 }> = (props): JSX.Element => {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(props.search !== '');
+  const isEmpty = props.search === '';
 
-  const rootRef = React.useRef<HTMLDivElement | null>(null);
-  const pointerInside = React.useRef(false);
-
-  // The panel only ever closes when it holds nothing: no query and no tag.
-  const isEmpty = props.search === '' && !props.selectedTag;
-
-  const closeIfEmpty = (): void => {
-    if (isEmpty) {
-      setOpen(false);
+  // Anything in the search (typed, or a tag clicked elsewhere) shows the bar,
+  // so the user can see and remove the filter.
+  React.useEffect(() => {
+    if (!isEmpty) {
+      setOpen(true);
     }
-  };
-
-  const handleBlur = (e: React.FocusEvent): void => {
-    const next = e.relatedTarget as Node | null;
-    if (next && rootRef.current?.contains(next)) {
-      return;
-    }
-    // Clicks on non-focusable parts of the toolbar (e.g. tag pills) blur with
-    // no relatedTarget; don't treat those as the user leaving.
-    if (pointerInside.current) {
-      return;
-    }
-    closeIfEmpty();
-  };
+  }, [isEmpty]);
 
   const className = [
     'ledger-tx-toolbar',
@@ -305,32 +302,23 @@ export const TransactionToolbar: React.FC<{
     .filter((c) => c)
     .join(' ');
 
+  // × and Escape clear the search, or close it when it is already empty.
+  const clearOrClose = (): void => {
+    if (isEmpty) {
+      setOpen(false);
+    } else {
+      props.onSearchChange('');
+    }
+  };
+
   return (
-    <ToolbarStyle
-      className={className}
-      ref={rootRef}
-      onBlur={handleBlur}
-      onPointerDownCapture={() => {
-        pointerInside.current = true;
-      }}
-      onPointerUpCapture={() => {
-        setTimeout(() => {
-          pointerInside.current = false;
-        }, 0);
-      }}
-    >
+    <ToolbarStyle className={className}>
       <div className="ledger-toolbar-main">
         <SearchControl
           open={open}
           onOpen={() => setOpen(true)}
-          onClear={() => props.onSearchChange('')}
-          onEscape={() => {
-            if (props.search !== '') {
-              props.onSearchChange('');
-            } else {
-              closeIfEmpty();
-            }
-          }}
+          onClear={clearOrClose}
+          onEscape={clearOrClose}
           value={props.search}
           onChange={props.onSearchChange}
         />
@@ -338,8 +326,8 @@ export const TransactionToolbar: React.FC<{
           <div className="ledger-toolbar-tags">
             <TagFilter
               allTags={props.allTags}
-              selectedTag={props.selectedTag}
-              onToggleTag={props.onToggleTag}
+              search={props.search}
+              onToggleToken={props.onToggleToken}
             />
           </div>
         ) : null}

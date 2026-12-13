@@ -1,6 +1,7 @@
 import { EnhancedTransaction, FileBlock, parse } from '../src/parser';
 import { settingsWithDefaults } from '../src/settings';
 import {
+  addSearchToken,
   filterByAccount,
   filterByPayeeExact,
   filterBySearch,
@@ -18,11 +19,17 @@ import {
   getTransactionLink,
   getTransactionTag,
   makeAccountTree,
+  matchesSearch,
   Node,
+  parseSearchQuery,
   sanitizeTag,
+  searchableRecurring,
+  searchableTx,
+  searchHasToken,
   shortenAccountName,
   sortAccountTree,
   sortTransactionsForDisplay,
+  toggleSearchToken,
 } from '../src/transaction-utils';
 import { assert } from 'console';
 import * as moment from 'moment';
@@ -592,6 +599,112 @@ describe('filterTransactions', () => {
       expect(filterTransactions(input, filterBySearch('headphones'))).toEqual([
         memoTx,
       ]);
+    });
+  });
+
+  describe('search queries', () => {
+    const mk = (
+      payee: string,
+      comment?: string,
+      lineComment?: string,
+    ): EnhancedTransaction => ({
+      type: 'tx',
+      blockLine: -1,
+      block: emptyBlock,
+      value: {
+        date: '2026-12-01',
+        payee,
+        comment,
+        expenselines: [
+          {
+            account: 'Expenses:Pets',
+            dealiasedAccount: 'Expenses:Pets',
+            amount: 10,
+            reconcile: '',
+            comment: lineComment,
+          },
+          {
+            account: 'Assets:Checking',
+            dealiasedAccount: 'Assets:Checking',
+            amount: -10,
+            reconcile: '',
+          },
+        ],
+      },
+    });
+    const dogFood = mk('Fressnapf', 'dry food #dog');
+    const dogToy = mk('Toy Shop', '#dog #fun');
+    const catFood = mk('Fressnapf', 'wet food #cat');
+    const rent = mk('Landlord', 'rent #recurring-ab12cd');
+    const other = mk('Landlord', '#recurring-zz99');
+    const receipt = mk('Shop', '[[receipts/food.jpg]]', 'lamp');
+    const all = [dogFood, dogToy, catFood, rent, other, receipt];
+    const search = (q: string): EnhancedTransaction[] =>
+      all.filter((tx) => matchesSearch(searchableTx(tx), parseSearchQuery(q)));
+
+    test('parseSearchQuery splits tags and words', () => {
+      expect(parseSearchQuery('  #Dog  Dry FOOD # ')).toEqual({
+        tags: ['dog'],
+        words: ['dry', 'food'],
+      });
+    });
+
+    test('a tag and a word must both match', () => {
+      expect(search('#dog food')).toEqual([dogFood]);
+      expect(search('#DOG')).toEqual([dogFood, dogToy]);
+    });
+
+    test('several tags are combined with AND', () => {
+      expect(search('#dog #fun')).toEqual([dogToy]);
+    });
+
+    test('every word must match somewhere', () => {
+      expect(search('fressnapf wet')).toEqual([catFood]);
+      expect(search('lamp')).toEqual([receipt]);
+    });
+
+    test('the link is not searched', () => {
+      expect(search('receipts')).toEqual([]);
+    });
+
+    test('#recurring and #recurring-<id>', () => {
+      expect(search('#recurring')).toEqual([rent, other]);
+      expect(search('#recurring-ab12cd')).toEqual([rent]);
+      expect(search('#recurring-ab12cd rent')).toEqual([rent]);
+    });
+
+    test('schedules match by their id, tags and text', () => {
+      const rt = {
+        id: 'ab12cd',
+        payee: 'Landlord',
+        comment: 'rent #home',
+        expenselines: [],
+      };
+      const m = (q: string): boolean =>
+        matchesSearch(searchableRecurring(rt), parseSearchQuery(q));
+      expect(m('#recurring-ab12cd')).toBe(true);
+      expect(m('#recurring-zz99')).toBe(false);
+      expect(m('#recurring')).toBe(true);
+      expect(m('#home landlord')).toBe(true);
+      expect(m('#dog')).toBe(false);
+    });
+
+    test('toggleSearchToken adds and removes tokens', () => {
+      expect(toggleSearchToken('', '#dog')).toEqual('#dog');
+      expect(toggleSearchToken(' food ', '#dog')).toEqual('food #dog');
+      expect(toggleSearchToken('#Dog food', '#dog')).toEqual('food');
+      expect(toggleSearchToken('#dog', '#dog')).toEqual('');
+    });
+
+    test('addSearchToken only ever adds', () => {
+      expect(addSearchToken('', '#dog')).toEqual('#dog');
+      expect(addSearchToken('food', '#dog')).toEqual('food #dog');
+      expect(addSearchToken('#Dog food', '#dog')).toEqual('#Dog food');
+    });
+
+    test('searchHasToken', () => {
+      expect(searchHasToken('food #Dog', '#dog')).toBe(true);
+      expect(searchHasToken('#doghouse', '#dog')).toBe(false);
     });
   });
 

@@ -1,7 +1,7 @@
 import {
   isRecurringTag,
-  RECURRING_TAG_FILTER,
   sanitizeTag,
+  searchHasToken,
 } from '../transaction-utils';
 import { RecurringPill } from './Recurring';
 import React from 'react';
@@ -60,7 +60,16 @@ const TagPillStyle = styled.span`
     cursor: pointer;
   }
 
-  &.clickable:hover {
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    &.clickable:not(.selected):hover {
+      color: var(--text-normal);
+      background: var(--background-modifier-hover);
+    }
+  }
+  /* Brief feedback while a pill is being tapped or clicked. */
+  &.clickable:not(.selected):active {
     color: var(--text-normal);
     background: var(--background-modifier-hover);
   }
@@ -80,9 +89,13 @@ const TagPillStyle = styled.span`
     opacity: 0.8;
   }
 
-  .ledger-tag-remove:hover {
-    opacity: 1;
-    background: var(--background-modifier-hover);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .ledger-tag-remove:hover {
+      opacity: 1;
+      background: var(--background-modifier-hover);
+    }
   }
 `;
 
@@ -190,8 +203,12 @@ const TagSelectStyle = styled.div`
     cursor: pointer;
   }
 
-  .ledger-tag-option:hover {
-    background: var(--background-modifier-hover);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .ledger-tag-option:hover {
+      background: var(--background-modifier-hover);
+    }
   }
 
   .ledger-tag-create {
@@ -351,16 +368,16 @@ const TagFilterStyle = styled.div`
 `;
 
 /**
- * TagFilter renders the set of tags found in the file as togglable pills. At
- * most one tag may be selected at a time; selecting a tag restricts the
- * transaction list to transactions with that tag. Renders nothing when there
- * are no tags.
+ * TagFilter renders the set of tags found in the file as togglable pills.
+ * Clicking a pill adds its `#tag` token to the search (or removes it again);
+ * a pill is selected while its token is in the search. Renders nothing when
+ * there are no tags.
  */
 export const TagFilter: React.FC<{
   allTags: string[];
-  selectedTag: string | null;
-  onToggleTag: (tag: string) => void;
-}> = ({ allTags, selectedTag, onToggleTag }): JSX.Element | null => {
+  search: string;
+  onToggleToken: (token: string) => void;
+}> = ({ allTags, search, onToggleToken }): JSX.Element | null => {
   // The recurring marker tags are not shown as ordinary tag pills; instead a
   // single recurring icon filters down to all recurring transactions.
   const normalTags = allTags.filter((t) => !isRecurringTag(t));
@@ -376,15 +393,15 @@ export const TagFilter: React.FC<{
         <TagPill
           key={t}
           tag={t}
-          selected={selectedTag === t}
-          onClick={() => onToggleTag(t)}
+          selected={searchHasToken(search, `#${t}`)}
+          onClick={() => onToggleToken(`#${t}`)}
         />
       ))}
       {hasRecurring ? (
         <RecurringPill
           title="Show recurring transactions"
-          selected={selectedTag === RECURRING_TAG_FILTER}
-          onClick={() => onToggleTag(RECURRING_TAG_FILTER)}
+          selected={searchHasToken(search, '#recurring')}
+          onClick={() => onToggleToken('#recurring')}
         />
       ) : null}
     </TagFilterStyle>

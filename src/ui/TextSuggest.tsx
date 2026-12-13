@@ -38,9 +38,13 @@ const InputWrapper = styled.div`
     color: var(--text-muted);
   }
 
-  .ledger-suggest-clear:hover {
-    color: var(--text-normal);
-    background: var(--background-modifier-hover);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .ledger-suggest-clear:hover {
+      color: var(--text-normal);
+      background: var(--background-modifier-hover);
+    }
   }
 `;
 

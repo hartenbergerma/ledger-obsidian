@@ -341,9 +341,13 @@ const SwapButtonStyle = styled.div`
     border: 3px solid var(--background-modifier-border);
   }
 
-  .swapButton:hover {
-    background: var(--background-secondary);
-    color: var(--text-normal);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .swapButton:hover {
+      background: var(--background-secondary);
+      color: var(--text-normal);
+    }
   }
 `;
 

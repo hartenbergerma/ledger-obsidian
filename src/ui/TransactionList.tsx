@@ -7,11 +7,11 @@ import {
 import { isRecurringInstance } from '../recurring';
 import { ISettings } from '../settings';
 import {
+  addSearchToken,
   filterByAccount,
   filterByEndDate,
   filterBySearch,
   filterByStartDate,
-  filterByTag,
   filterTransactions,
   formatDisplayDate,
   getTotal,
@@ -19,7 +19,8 @@ import {
   getTransactionLink,
   getVisibleTransactionTags,
   isFutureTransaction,
-  RECURRING_TAG_FILTER,
+  recurringInstanceId,
+  recurringTagFor,
   sortTransactionsForDisplay,
 } from '../transaction-utils';
 import {
@@ -44,25 +45,6 @@ import { TransactionToolbar } from './TransactionToolbar';
 import { Moment } from 'moment';
 import React from 'react';
 import styled from 'styled-components';
-
-/**
- * applyTagFilter narrows the transactions to the selected tag. The special
- * recurring filter value matches all transactions generated from a schedule.
- */
-const applyTagFilter = (
-  txs: EnhancedTransaction[],
-  selectedTag: string | null,
-): EnhancedTransaction[] => {
-  if (!selectedTag) {
-    return txs;
-  }
-  return filterTransactions(
-    txs,
-    selectedTag === RECURRING_TAG_FILTER
-      ? isRecurringInstance
-      : filterByTag(selectedTag),
-  );
-};
 
 /**
  * SegmentBanner shows which chart segment the transaction list is currently
@@ -138,7 +120,7 @@ const txParts = (
   tx: EnhancedTransaction,
   currencySymbol: string,
   settings: ISettings,
-  onSelectTag?: (tag: string) => void,
+  onAddToken?: (token: string) => void,
   updater?: LedgerModifier,
 ): TxParts => {
   const nonCommentLines = tx.value.expenselines.filter(
@@ -165,13 +147,23 @@ const txParts = (
       <span className="ledger-card-payee" data-measure="payee">
         <span className="ledger-card-payee-name">{tx.value.payee}</span>
         {isRecurringInstance(tx) ? (
-          <RecurringPill title="Generated from a recurring transaction" />
+          <RecurringPill
+            title="Generated from a recurring transaction"
+            onClick={
+              onAddToken
+                ? () => {
+                    const id = recurringInstanceId(tx);
+                    onAddToken(id ? `#${recurringTagFor(id)}` : '#recurring');
+                  }
+                : undefined
+            }
+          />
         ) : null}
         {tags.map((tag) => (
           <TagPill
             key={tag}
             tag={tag}
-            onClick={onSelectTag ? () => onSelectTag(tag) : undefined}
+            onClick={onAddToken ? () => onAddToken(`#${tag}`) : undefined}
           />
         ))}
         {link ? (
@@ -215,8 +207,12 @@ export const TransactionList: React.FC<{
   txCache: TransactionCache;
   updater: LedgerModifier;
   selectedAccounts: string[];
-  selectedTag: string | null;
-  onToggleTag: (tag: string) => void;
+  // The search text, the only filter besides accounts and dates. Tag and
+  // filter pills toggle their tokens via onToggleToken; the pills on the
+  // cards only ever add theirs.
+  search: string;
+  onSearchChange: (value: string) => void;
+  onToggleToken: (token: string) => void;
   startDate: Moment;
   endDate: Moment;
   settings: ISettings;
@@ -228,7 +224,6 @@ export const TransactionList: React.FC<{
 }> = (props): JSX.Element => {
   const pageSize = props.pageSize ?? 10;
   const [visibleCount, setVisibleCount] = React.useState(pageSize);
-  const [search, setSearch] = React.useState('');
   const rootRef = React.useRef<HTMLDivElement>(null);
   const measureRef = React.useRef<HTMLDivElement>(null);
 
@@ -252,21 +247,16 @@ export const TransactionList: React.FC<{
         filterByEndDate(end),
       );
     }
-    filteredTransactions = applyTagFilter(
-      filteredTransactions,
-      props.selectedTag,
-    );
     filteredTransactions = filterTransactions(
       filteredTransactions,
-      filterBySearch(search),
+      filterBySearch(props.search),
     );
 
     return sortTransactionsForDisplay(filteredTransactions);
   }, [
     props.txCache,
     props.selectedAccounts,
-    props.selectedTag,
-    search,
+    props.search,
     start,
     end,
     includeFuture,
@@ -294,10 +284,9 @@ export const TransactionList: React.FC<{
   const toolbar = (
     <TransactionToolbar
       allTags={props.txCache.tags}
-      selectedTag={props.selectedTag}
-      onToggleTag={props.onToggleTag}
-      search={search}
-      onSearchChange={setSearch}
+      search={props.search}
+      onSearchChange={props.onSearchChange}
+      onToggleToken={props.onToggleToken}
       onAdd={() => props.updater.openExpenseModal('new')}
     />
   );
@@ -307,7 +296,11 @@ export const TransactionList: React.FC<{
       <TxListStyle ref={rootRef}>
         {banner}
         {toolbar}
-        <p>No transactions for the selected time period.</p>
+        <p>
+          {props.search.trim() !== ''
+            ? 'No transactions match the search.'
+            : 'No transactions for the selected time period.'}
+        </p>
       </TxListStyle>
     );
   }
@@ -324,7 +317,9 @@ export const TransactionList: React.FC<{
           updater={props.updater}
           settings={props.settings}
           layout={choice.layout}
-          onSelectTag={props.onToggleTag}
+          onAddToken={(token) =>
+            props.onSearchChange(addSearchToken(props.search, token))
+          }
           editing={editing.editingKey === txKey(tx)}
           onEditOpen={() => editing.open(txKey(tx))}
         />
@@ -360,7 +355,7 @@ export const TransactionEntry: React.FC<{
   updater: LedgerModifier;
   settings: ISettings;
   layout?: CardLayout;
-  onSelectTag?: (tag: string) => void;
+  onAddToken?: (token: string) => void;
   // Whether this card's edit form is open (the card is then highlighted).
   editing?: boolean;
   // Called when the edit form opens; returns the callback for when it closes.
@@ -371,7 +366,7 @@ export const TransactionEntry: React.FC<{
     props.tx,
     props.currencySymbol,
     props.settings,
-    props.onSelectTag,
+    props.onAddToken,
     props.updater,
   );
 

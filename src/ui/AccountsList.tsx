@@ -64,8 +64,12 @@ const AccountName = styled.span`
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 
-  :hover {
-    background-color: var(--background-modifier-hover);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--background-modifier-hover);
+    }
   }
 
   /*
@@ -102,8 +106,12 @@ const Expander = styled.span`
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 
-  :hover {
-    color: var(--text-normal);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    &:hover {
+      color: var(--text-normal);
+    }
   }
 `;
 

@@ -172,6 +172,8 @@ export class AddExpenseModal extends Modal {
   // Set once the form may close without asking (saved, deleted or discarded).
   private closeConfirmed = false;
   private discardPromptOpen = false;
+  // Set while the (already hidden) form is waiting to be torn down.
+  private closing = false;
 
   constructor(
     plugin: LedgerPlugin,
@@ -240,7 +242,7 @@ export class AddExpenseModal extends Modal {
    */
   public close(): void {
     if (!this.dirty || this.closeConfirmed) {
-      super.close();
+      this.closeNow();
       return;
     }
     if (this.discardPromptOpen) {
@@ -262,7 +264,23 @@ export class AddExpenseModal extends Modal {
 
   private closeWithoutPrompt(): void {
     this.closeConfirmed = true;
-    super.close();
+    this.closeNow();
+  }
+
+  /**
+   * closeNow hides the form immediately and tears it down on the next tick.
+   * Closing runs onClose synchronously (unmounting the form and re-rendering
+   * the dashboard lists via the close callback) and Obsidian may animate the
+   * modal out; hiding first lets the browser repaint at once, so the form
+   * disappears without delay.
+   */
+  private closeNow(): void {
+    if (this.closing) {
+      return;
+    }
+    this.closing = true;
+    this.containerEl.style.display = 'none';
+    window.setTimeout(() => super.close(), 0);
   }
 
   private readonly isOutside = (e: Event): boolean =>

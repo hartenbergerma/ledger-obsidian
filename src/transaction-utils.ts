@@ -360,13 +360,6 @@ export const isRecurringTag = (tag: string): boolean =>
   tag === 'recurring' || tag.startsWith(RECURRING_TAG_PREFIX);
 
 /**
- * RECURRING_TAG_FILTER is the sentinel "selected tag" value used to filter the
- * transaction list down to recurring instances. The leading space means it can
- * never collide with a real tag, which is a whitespace-delimited token.
- */
-export const RECURRING_TAG_FILTER = ' recurring';
-
-/**
  * getVisibleTransactionTags returns a transaction's tags excluding the internal
  * recurring marker tag, for display next to the payee.
  */
@@ -449,30 +442,144 @@ export const getAccountsForPayee = (
 };
 
 /**
- * filterBySearch matches transactions against a free-text query. The Payee and
- * the memos (the transaction-level memo and any per-posting memos) are searched,
- * case-insensitively. An empty query matches everything.
+ * Searching. The search field is the single source of filtering for the
+ * transaction and recurring lists. A query is split on whitespace into:
+ *
+ * - tags: tokens beginning with `#`. Every tag must match. `#recurring`
+ *   matches anything recurring, and `#recurring-<id>` the transactions of one
+ *   schedule (and that schedule itself).
+ * - words: every other token. Every word must appear (case-insensitively) in
+ *   the payee, the memo or a per-posting memo.
+ *
+ * For example `#dog food` matches entries tagged `#dog` whose payee or memo
+ * contains "food".
  */
-export const filterBySearch =
-  (query: string): Filter =>
-  (tx: EnhancedTransaction): boolean => {
-    const q = query.trim().toLowerCase();
-    if (q === '') {
-      return true;
-    }
-    if (tx.value.payee.toLowerCase().includes(q)) {
-      return true;
-    }
-    if (getMemoFromComment(tx.value.comment).toLowerCase().includes(q)) {
-      return true;
-    }
-    return tx.value.expenselines.some(
-      (line) =>
-        'comment' in line &&
-        !!line.comment &&
-        line.comment.toLowerCase().includes(q),
-    );
+export interface SearchQuery {
+  tags: string[];
+  words: string[];
+}
+
+export const parseSearchQuery = (query: string): SearchQuery => {
+  const tokens = query
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t !== '');
+  const isTag = (t: string): boolean => t.startsWith('#');
+  return {
+    tags: tokens
+      .filter(isTag)
+      .map((t) => sanitizeTag(t).toLowerCase())
+      .filter((t) => t !== ''),
+    words: tokens.filter((t) => !isTag(t)).map((t) => t.toLowerCase()),
   };
+};
+
+/**
+ * Searchable is the part of a transaction or a recurring schedule that a
+ * search looks at.
+ */
+export interface Searchable {
+  payee: string;
+  comment?: string;
+  expenselines: (EnhancedExpenseLine | Commentline)[];
+  isRecurring: boolean;
+  /** The schedule a recurring transaction belongs to, or a schedule's id. */
+  recurringId?: string;
+}
+
+export const searchableTx = (tx: EnhancedTransaction): Searchable => ({
+  payee: tx.value.payee,
+  comment: tx.value.comment,
+  expenselines: tx.value.expenselines,
+  isRecurring: isRecurringInstance(tx),
+  recurringId: recurringInstanceId(tx),
+});
+
+export const searchableRecurring = (rt: {
+  id: string;
+  payee: string;
+  comment?: string;
+  expenselines: (EnhancedExpenseLine | Commentline)[];
+}): Searchable => ({
+  payee: rt.payee,
+  comment: rt.comment,
+  expenselines: rt.expenselines,
+  isRecurring: true,
+  recurringId: rt.id,
+});
+
+export const matchesSearch = (
+  entry: Searchable,
+  query: SearchQuery,
+): boolean => {
+  const tags = getTagsFromComment(entry.comment).map((t) => t.toLowerCase());
+  const tagMatches = (tag: string): boolean => {
+    if (tag === 'recurring') {
+      return entry.isRecurring;
+    }
+    if (tag.startsWith(RECURRING_TAG_PREFIX)) {
+      return (
+        entry.recurringId?.toLowerCase() ===
+        tag.slice(RECURRING_TAG_PREFIX.length)
+      );
+    }
+    return tags.includes(tag);
+  };
+  if (!query.tags.every(tagMatches)) {
+    return false;
+  }
+  if (query.words.length === 0) {
+    return true;
+  }
+  const haystack = [
+    entry.payee,
+    getMemoFromComment(entry.comment),
+    ...entry.expenselines.map((line) => line.comment ?? ''),
+  ]
+    .join('\n')
+    .toLowerCase();
+  return query.words.every((word) => haystack.includes(word));
+};
+
+/**
+ * filterBySearch matches transactions against a search query (see
+ * parseSearchQuery). An empty query matches everything.
+ */
+export const filterBySearch = (query: string): Filter => {
+  const parsed = parseSearchQuery(query);
+  return (tx: EnhancedTransaction): boolean =>
+    matchesSearch(searchableTx(tx), parsed);
+};
+
+const sameToken = (a: string, b: string): boolean =>
+  a.toLowerCase() === b.toLowerCase();
+
+/**
+ * toggleSearchToken removes `token` (e.g. `#dog`) from a query when it is
+ * already there, and appends it otherwise.
+ */
+export const toggleSearchToken = (query: string, token: string): string => {
+  const tokens = query
+    .trim()
+    .split(/\s+/)
+    .filter((t) => t !== '');
+  return tokens.some((t) => sameToken(t, token))
+    ? tokens.filter((t) => !sameToken(t, token)).join(' ')
+    : [...tokens, token].join(' ');
+};
+
+/**
+ * addSearchToken appends `token` to a query unless it is already there.
+ */
+export const addSearchToken = (query: string, token: string): string =>
+  searchHasToken(query, token) ? query : toggleSearchToken(query, token);
+
+/** searchHasToken reports whether a query contains `token` (e.g. `#dog`). */
+export const searchHasToken = (query: string, token: string): boolean =>
+  query
+    .trim()
+    .split(/\s+/)
+    .some((t) => sameToken(t, token));
 
 export const filterByStartDate =
   (start: Moment): Filter =>

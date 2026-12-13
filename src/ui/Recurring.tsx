@@ -125,16 +125,29 @@ const RecurringPillStyle = styled.span`
     opacity: 0.8;
   }
 
-  .ledger-recurring-remove:hover {
-    opacity: 1;
-    background: var(--background-modifier-hover);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .ledger-recurring-remove:hover {
+      opacity: 1;
+      background: var(--background-modifier-hover);
+    }
   }
 
   &.clickable {
     cursor: pointer;
   }
 
-  &.clickable:hover {
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    &.clickable:not(.selected):hover {
+      color: var(--text-normal);
+      background: var(--background-modifier-hover);
+    }
+  }
+  /* Brief feedback while a pill is being tapped or clicked. */
+  &.clickable:not(.selected):active {
     color: var(--text-normal);
     background: var(--background-modifier-hover);
   }
@@ -306,8 +319,12 @@ const RecurringSelectStyle = styled.div`
     cursor: pointer;
   }
 
-  .ledger-info-icon:hover {
-    color: var(--text-normal);
+  /* Hover only where there is a real pointer: on touch screens :hover
+     sticks to the last tapped element. */
+  @media (hover: hover) {
+    .ledger-info-icon:hover {
+      color: var(--text-normal);
+    }
   }
 
   .ledger-recurring-help {
