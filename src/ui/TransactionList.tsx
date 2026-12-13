@@ -29,8 +29,11 @@ import {
   CardLayoutChooser,
   cardListProps,
   cardListStyles,
+  compactChoice,
+  fromToLabels,
   kindLabel,
   useCardLayout,
+  useEditingCard,
 } from './CardList';
 import { ChartSegment } from './chartInteraction';
 import { RecurringPill } from './Recurring';
@@ -112,7 +115,7 @@ const chooseTxLayout: CardLayoutChooser = (w, fits): CardLayoutChoice => {
   if (fits(left + total + CARD_GAP)) {
     return { layout: 'medium', widths: { date, total } };
   }
-  return { layout: 'compact' };
+  return compactChoice(w, fits, total);
 };
 
 interface TxParts {
@@ -138,12 +141,7 @@ const txParts = (
   const nonCommentLines = tx.value.expenselines.filter(
     (line): line is EnhancedExpenseLine => 'account' in line,
   );
-  const from =
-    nonCommentLines.length > 0
-      ? nonCommentLines[nonCommentLines.length - 1].account
-      : '';
-  const to =
-    nonCommentLines.length === 2 ? nonCommentLines[0].account : 'Multiple';
+  const { from, to } = fromToLabels(nonCommentLines);
   const tags = getVisibleTransactionTags(tx);
   const kind = getTransactionKind(
     tx,
@@ -272,6 +270,7 @@ export const TransactionList: React.FC<{
   );
 
   const choice = useCardLayout(rootRef, measureRef, visible, chooseTxLayout);
+  const editing = useEditingCard();
 
   const banner =
     props.segment && props.onClearSegment ? (
@@ -312,6 +311,8 @@ export const TransactionList: React.FC<{
           settings={props.settings}
           layout={choice.layout}
           onSelectTag={props.onToggleTag}
+          editing={editing.editingKey === txKey(tx)}
+          onEditOpen={() => editing.open(txKey(tx))}
         />
       ))}
       {transactions.length > visibleCount ? (
@@ -346,6 +347,10 @@ export const TransactionEntry: React.FC<{
   settings: ISettings;
   layout?: CardLayout;
   onSelectTag?: (tag: string) => void;
+  // Whether this card's edit form is open (the card is then highlighted).
+  editing?: boolean;
+  // Called when the edit form opens; returns the callback for when it closes.
+  onEditOpen?: () => () => void;
 }> = (props): JSX.Element => {
   const layout = props.layout ?? 'compact';
   const parts = txParts(
@@ -380,10 +385,12 @@ export const TransactionEntry: React.FC<{
     );
   } else {
     body = (
-      <div className="ledger-card-body">
-        <div className="ledger-card-info">
-          {parts.date}
-          {parts.payee}
+      <div className="ledger-card-row">
+        <div className="ledger-card-left">
+          <div className="ledger-card-top">
+            {parts.date}
+            {parts.payee}
+          </div>
           {parts.accounts(false)}
         </div>
         <div className="ledger-card-side">{parts.total}</div>
@@ -393,11 +400,18 @@ export const TransactionEntry: React.FC<{
 
   return (
     <div
-      className={`ledger-card ${parts.className}`}
+      className={`ledger-card ${parts.className}${
+        props.editing ? ' is-editing' : ''
+      }`}
       title={parts.title}
       aria-label={`Edit ${props.tx.value.payee}`}
       {...cardEditProps(() =>
-        props.updater.openExpenseModal('modify', props.tx),
+        props.updater.openExpenseModal(
+          'modify',
+          props.tx,
+          undefined,
+          props.onEditOpen?.(),
+        ),
       )}
     >
       {body}

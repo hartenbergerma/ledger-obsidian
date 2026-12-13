@@ -45,6 +45,7 @@ export class LedgerModifier {
     operation: Operation,
     initialState?: EnhancedTransaction,
     initialRecurring?: RecurringTransaction,
+    onClose?: () => void,
   ): void {
     new AddExpenseModal(
       this.plugin,
@@ -52,6 +53,7 @@ export class LedgerModifier {
       operation,
       initialState,
       initialRecurring,
+      onClose,
     ).open();
   }
 
@@ -59,13 +61,17 @@ export class LedgerModifier {
    * openRecurringEditModal opens the transaction form pre-filled to edit an
    * existing recurring transaction.
    */
-  public openRecurringEditModal(recurring: RecurringTransaction): void {
+  public openRecurringEditModal(
+    recurring: RecurringTransaction,
+    onClose?: () => void,
+  ): void {
     new AddExpenseModal(
       this.plugin,
       this,
       'modify',
       undefined,
       recurring,
+      onClose,
     ).open();
   }
 

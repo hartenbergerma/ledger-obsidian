@@ -20,6 +20,9 @@ export class ConfirmModal extends Modal {
   private readonly bodyText: string;
   private readonly confirmText: string;
   private readonly onConfirm: () => void;
+  private readonly cancelText: string;
+  private readonly onCancel?: () => void;
+  private confirmed = false;
 
   constructor(
     app: App,
@@ -27,12 +30,17 @@ export class ConfirmModal extends Modal {
     bodyText: string,
     confirmText: string,
     onConfirm: () => void,
+    cancelText = 'Cancel',
+    // Called when the dialog is dismissed without confirming (by any means).
+    onCancel?: () => void,
   ) {
     super(app);
     this.titleText = titleText;
     this.bodyText = bodyText;
     this.confirmText = confirmText;
     this.onConfirm = onConfirm;
+    this.cancelText = cancelText;
+    this.onCancel = onCancel;
   }
 
   public onOpen = (): void => {
@@ -42,7 +50,9 @@ export class ConfirmModal extends Modal {
     const buttonContainer = this.contentEl.createDiv({
       cls: 'modal-button-container',
     });
-    const cancelButton = buttonContainer.createEl('button', { text: 'Cancel' });
+    const cancelButton = buttonContainer.createEl('button', {
+      text: this.cancelText,
+    });
     cancelButton.addEventListener('click', () => this.close());
 
     const confirmButton = buttonContainer.createEl('button', {
@@ -50,6 +60,7 @@ export class ConfirmModal extends Modal {
       cls: 'mod-warning',
     });
     confirmButton.addEventListener('click', () => {
+      this.confirmed = true;
       this.onConfirm();
       this.close();
     });
@@ -57,6 +68,9 @@ export class ConfirmModal extends Modal {
 
   public onClose = (): void => {
     this.contentEl.empty();
+    if (!this.confirmed) {
+      this.onCancel?.();
+    }
   };
 }
 
@@ -151,6 +165,13 @@ export class AddExpenseModal extends Modal {
   private readonly operation: Operation;
   private readonly initialState: EnhancedTransaction;
   private readonly initialRecurring?: RecurringTransaction;
+  private readonly onCloseCallback?: () => void;
+  // Whether the form holds unsaved changes. Closing a dirty form (with ×,
+  // Escape or a click outside) first asks whether to discard them.
+  private dirty = false;
+  // Set once the form may close without asking (saved, deleted or discarded).
+  private closeConfirmed = false;
+  private discardPromptOpen = false;
 
   constructor(
     plugin: LedgerPlugin,
@@ -158,6 +179,7 @@ export class AddExpenseModal extends Modal {
     operation: Operation,
     initialState?: EnhancedTransaction,
     initialRecurring?: RecurringTransaction,
+    onClose?: () => void,
   ) {
     super(plugin.app);
     this.plugin = plugin;
@@ -165,6 +187,7 @@ export class AddExpenseModal extends Modal {
     this.operation = operation;
     this.initialState = initialState || emptyTransaction;
     this.initialRecurring = initialRecurring;
+    this.onCloseCallback = onClose;
   }
 
   public onOpen = (): void => {
@@ -172,6 +195,12 @@ export class AddExpenseModal extends Modal {
     // affect this modal.
     this.modalEl.addClass('ledger-modal');
     this.containerEl.addClass('ledger-modal-container');
+    this.containerEl.addEventListener(
+      'pointerdown',
+      this.onOutsidePointerDown,
+      true,
+    );
+    this.containerEl.addEventListener('click', this.onOutsideClick, true);
 
     ReactDOM.render(
       React.createElement(EditTransaction, {
@@ -181,14 +210,106 @@ export class AddExpenseModal extends Modal {
         operation: this.operation,
         updater: this.updater,
         txCache: this.plugin.txCache,
-        close: () => this.close(),
+        incomeAccountsPrefix: this.plugin.settings.incomeAccountsPrefix,
+        expenseAccountsPrefix: this.plugin.settings.expenseAccountsPrefix,
+        onDirtyChange: (dirty: boolean) => {
+          this.dirty = dirty;
+        },
+        // Saving or deleting closes the form without asking.
+        close: () => this.closeWithoutPrompt(),
       }),
       this.contentEl,
     );
   };
 
   public onClose = (): void => {
+    this.containerEl.removeEventListener(
+      'pointerdown',
+      this.onOutsidePointerDown,
+      true,
+    );
+    this.containerEl.removeEventListener('click', this.onOutsideClick, true);
     ReactDOM.unmountComponentAtNode(this.contentEl);
     this.contentEl.empty();
+    this.onCloseCallback?.();
+  };
+
+  /**
+   * close is what Obsidian calls for ×, Escape and background clicks. With
+   * unsaved changes it asks first and only closes once they are discarded.
+   */
+  public close(): void {
+    if (!this.dirty || this.closeConfirmed) {
+      super.close();
+      return;
+    }
+    if (this.discardPromptOpen) {
+      return;
+    }
+    this.discardPromptOpen = true;
+    new ConfirmModal(
+      this.app,
+      'Discard changes?',
+      'You have unsaved changes. Do you want to discard them?',
+      'Yes',
+      () => this.closeWithoutPrompt(),
+      'No',
+      () => {
+        this.discardPromptOpen = false;
+      },
+    ).open();
+  }
+
+  private closeWithoutPrompt(): void {
+    this.closeConfirmed = true;
+    super.close();
+  }
+
+  private readonly isOutside = (e: Event): boolean =>
+    !this.modalEl.contains(e.target as Node);
+
+  /**
+   * Obsidian closes a modal on the click that follows a press on its
+   * background, which on touch screens arrives noticeably late. React as soon
+   * as the pointer goes down outside the form instead: close it, or ask
+   * whether to discard its changes.
+   */
+  private readonly onOutsidePointerDown = (e: PointerEvent): void => {
+    if (!this.isOutside(e) || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    this.close();
+    swallowNextClick();
+  };
+
+  // The press already handled the outside click; keep Obsidian's own handler
+  // from closing the form (or the discard prompt) a second time.
+  private readonly onOutsideClick = (e: MouseEvent): void => {
+    if (this.isOutside(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
   };
 }
+
+/**
+ * swallowNextClick drops the click that follows a press which closed a modal.
+ * Without it, on touch screens that click lands on whatever is now under the
+ * finger: the card that was just edited (reopening it) or the background of
+ * the discard prompt (dismissing it right away).
+ */
+const swallowNextClick = (): void => {
+  const swallow = (e: MouseEvent): void => {
+    e.preventDefault();
+    e.stopPropagation();
+    cleanup();
+  };
+  const cleanup = (): void => {
+    window.removeEventListener('click', swallow, true);
+    window.clearTimeout(timer);
+  };
+  window.addEventListener('click', swallow, true);
+  const timer = window.setTimeout(cleanup, 600);
+};

@@ -17,8 +17,11 @@ import {
   CardLayoutChooser,
   cardListProps,
   cardListStyles,
+  compactChoice,
+  fromToLabels,
   kindLabel,
   useCardLayout,
+  useEditingCard,
 } from './CardList';
 import { RecurringIcon, summarizeRecurrence } from './Recurring';
 import React from 'react';
@@ -44,12 +47,7 @@ const accountsFor = (
   const accountLines = rt.expenselines.filter(
     (line): line is EnhancedExpenseLine => 'account' in line,
   );
-  if (accountLines.length === 0) {
-    return { from: '', to: '' };
-  }
-  const from = accountLines[accountLines.length - 1].account;
-  const to = accountLines.length === 2 ? accountLines[0].account : 'Multiple';
-  return { from, to };
+  return fromToLabels(accountLines);
 };
 
 const RecurringStyles = styled.div`
@@ -161,7 +159,7 @@ const chooseRecurringLayout: CardLayoutChooser = (
   }
   // Compact: everything stacked on the left, the amount with Add/Skip below it
   // on the right.
-  return { layout: 'compact' };
+  return compactChoice(w, fits, Math.max(total, actions));
 };
 
 interface RecurringRow {
@@ -350,7 +348,9 @@ const RecurringEntry: React.FC<{
   row: RecurringRow;
   layout: CardLayout;
   updater: LedgerModifier;
-}> = ({ row, layout, updater }): JSX.Element => {
+  editing: boolean;
+  onEditOpen: () => () => void;
+}> = ({ row, layout, updater, editing, onEditOpen }): JSX.Element => {
   const parts = recurringParts(row);
   const actions = <RecurringActions row={row} updater={updater} />;
 
@@ -397,10 +397,12 @@ const RecurringEntry: React.FC<{
     );
   } else {
     body = (
-      <div className="ledger-card-body">
-        <div className="ledger-card-info">
-          {parts.date}
-          {parts.payee}
+      <div className="ledger-card-row">
+        <div className="ledger-card-left">
+          <div className="ledger-card-top">
+            {parts.date}
+            {parts.payee}
+          </div>
           {parts.schedule}
           {parts.accounts(false)}
         </div>
@@ -414,10 +416,12 @@ const RecurringEntry: React.FC<{
 
   return (
     <div
-      className={`ledger-card ${row.kindClass}`}
+      className={`ledger-card ${row.kindClass}${editing ? ' is-editing' : ''}`}
       title={row.kindTitle}
       aria-label={`Edit recurring ${row.rt.payee}`}
-      {...cardEditProps(() => updater.openRecurringEditModal(row.rt))}
+      {...cardEditProps(() =>
+        updater.openRecurringEditModal(row.rt, onEditOpen()),
+      )}
     >
       {body}
     </div>
@@ -455,6 +459,7 @@ export const RecurringList: React.FC<{
     visible,
     chooseRecurringLayout,
   );
+  const editing = useEditingCard();
 
   if (rows.length === 0) {
     return null;
@@ -472,6 +477,8 @@ export const RecurringList: React.FC<{
           row={row}
           layout={choice.layout}
           updater={props.updater}
+          editing={editing.editingKey === row.rt.id}
+          onEditOpen={() => editing.open(row.rt.id)}
         />
       ))}
       {rows.length > visibleCount ? (

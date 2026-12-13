@@ -4,13 +4,18 @@ import { Moment } from 'moment';
 import React from 'react';
 import styled from 'styled-components';
 
+// The same look on desktop and mobile: a left-aligned, wrapping row of
+// evenly spaced buttons. The doubled selector outranks the generic mobile
+// button margin in styles.css.
 const SelectorContainer = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 6px;
+  margin: 4px 0 12px;
 
-  button {
-    margin: 4px;
+  && button {
+    margin: 0;
   }
 `;
 
@@ -23,7 +28,6 @@ const CustomDateRow = styled.div`
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 4px;
 `;
 
 const Separator = styled.span`

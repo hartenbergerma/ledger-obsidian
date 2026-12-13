@@ -19,12 +19,7 @@ import { DateRangeSelector } from './DateRangeSelector';
 import { NetWorthVisualization } from './NetWorthVisualization';
 import { ParseErrors } from './ParseErrors';
 import { RecurringList } from './RecurringList';
-import {
-  FlexContainer,
-  FlexFloatRight,
-  FlexMainContent,
-  FlexShrink,
-} from './SharedStyles';
+import { FlexContainer, FlexMainContent, FlexShrink } from './SharedStyles';
 import { TransactionList } from './TransactionList';
 import { Step, Steps } from 'intro.js-react';
 import { Moment } from 'moment';
@@ -32,8 +27,20 @@ import { Platform } from 'obsidian';
 import React from 'react';
 import styled from 'styled-components';
 
+// On desktop the accounts list is a panel of its own beside the page; the
+// main column holds what the mobile dashboard shows.
 const FlexSidebar = styled(FlexShrink)`
   flex-basis: 20%;
+  align-self: flex-start;
+  margin-right: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-secondary);
+`;
+
+const MainColumn = styled(FlexMainContent)`
+  min-width: 0;
 `;
 
 export const LedgerDashboard: React.FC<{
@@ -69,17 +76,6 @@ export const LedgerDashboard: React.FC<{
     />
   );
 };
-
-const Header: React.FC<{}> = (props): JSX.Element => (
-  <div>
-    <FlexContainer>
-      <FlexSidebar>
-        <h2>Ledger</h2>
-      </FlexSidebar>
-      <FlexFloatRight>{props.children}</FlexFloatRight>
-    </FlexContainer>
-  </div>
-);
 
 const useDailyAccountBalanceMap = (
   txCache: TransactionCache,
@@ -342,23 +338,17 @@ const DesktopDashboard: React.FC<{
     }
   }, [props.txCache.tags, selectedTag]);
 
+  // The accounts list is a side panel; everything else sits in the main
+  // column in the same order as on mobile, starting with the time frame
+  // buttons right above the chart.
   return (
     <>
-      <Header>
-        <DateRangeSelector
-          range={dateRange}
-          setRange={setDateRange}
-          customStart={customStartDate}
-          customEnd={customEndDate}
-          onCustomDatesChange={setCustomDates}
+      {props.tutorialIndex !== -1 ? (
+        <Tutorial
+          tutorialIndex={props.tutorialIndex}
+          setTutorialIndex={props.setTutorialIndex}
         />
-        {props.tutorialIndex !== -1 ? (
-          <Tutorial
-            tutorialIndex={props.tutorialIndex}
-            setTutorialIndex={props.setTutorialIndex}
-          />
-        ) : null}
-      </Header>
+      ) : null}
 
       <FlexContainer>
         <FlexSidebar>
@@ -370,7 +360,14 @@ const DesktopDashboard: React.FC<{
             currencySymbol={props.settings.currencySymbol}
           />
         </FlexSidebar>
-        <FlexMainContent>
+        <MainColumn>
+          <DateRangeSelector
+            range={dateRange}
+            setRange={setDateRange}
+            customStart={customStartDate}
+            customEnd={customEndDate}
+            onCustomDatesChange={setCustomDates}
+          />
           {props.txCache.parsingErrors.length > 0 ? (
             <ParseErrors txCache={props.txCache} />
           ) : null}
@@ -419,7 +416,7 @@ const DesktopDashboard: React.FC<{
             updater={props.updater}
             settings={props.settings}
           />
-        </FlexMainContent>
+        </MainColumn>
       </FlexContainer>
     </>
   );

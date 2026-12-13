@@ -20,6 +20,7 @@ import {
   getAccountsForPayee,
   getMemoFromComment,
   getTotalAsNum,
+  getTransactionKind,
   getTransactionTags,
   isRecurringTag,
   recurringInstanceId,
@@ -517,6 +518,17 @@ interface ValueErrors {
   lines?: string;
 }
 
+/** DirtyReporter passes the form's unsaved-changes state up to the modal. */
+const DirtyReporter: React.FC<{
+  dirty: boolean;
+  onChange?: (dirty: boolean) => void;
+}> = ({ dirty, onChange }): null => {
+  React.useEffect(() => {
+    onChange?.(dirty);
+  }, [dirty, onChange]);
+  return null;
+};
+
 export const EditTransaction: React.FC<{
   currencySymbol: string;
   initialState: EnhancedTransaction;
@@ -524,6 +536,10 @@ export const EditTransaction: React.FC<{
   operation: Operation;
   updater: LedgerModifier;
   txCache: TransactionCache;
+  incomeAccountsPrefix: string;
+  expenseAccountsPrefix: string;
+  // Told whenever the form gains or loses unsaved changes.
+  onDirtyChange?: (dirty: boolean) => void;
   close: () => void;
 }> = (props): JSX.Element => {
   // When editing an existing recurring transaction the form is pre-filled from
@@ -650,7 +666,15 @@ export const EditTransaction: React.FC<{
 
   const initialValues: Values = {
     payee: isNew ? '' : effectiveInitial.value.payee,
-    txType: isNew ? 'expense' : 'unknown',
+    // An existing transaction opens with its type (as shown by the list's
+    // color coding) selected.
+    txType: isNew
+      ? 'expense'
+      : getTransactionKind(
+          effectiveInitial,
+          props.incomeAccountsPrefix,
+          props.expenseAccountsPrefix,
+        ),
     date: isNew
       ? window.moment().format('YYYY-MM-DD')
       : window.moment(effectiveInitial.value.date).format('YYYY-MM-DD'),
@@ -699,6 +723,12 @@ export const EditTransaction: React.FC<{
           })),
   };
 
+  // New transfers get a generated payee ("From to To"), so they have no payee
+  // field. An existing transaction keeps its payee field (and payee) even when
+  // it is a transfer, so editing never overwrites a payee the user chose.
+  const showPayee = (txType: string): boolean =>
+    txType !== 'transfer' || !isNew;
+
   return (
     <FormStyles>
       <h2>{recurringEdit ? 'Edit Recurring Transaction' : 'Add to Ledger'}</h2>
@@ -717,7 +747,7 @@ export const EditTransaction: React.FC<{
           } else if (Number.isNaN(parseFloat(values.total))) {
             errors.total = 'Total must be a number';
           }
-          if (values.txType !== 'transfer' && values.payee === '') {
+          if (showPayee(values.txType) && values.payee === '') {
             errors.payee = 'Required';
           }
 
@@ -755,7 +785,7 @@ export const EditTransaction: React.FC<{
           }
 
           let localPayee = values.payee;
-          if (values.txType === 'transfer') {
+          if (values.txType === 'transfer' && !showPayee(values.txType)) {
             const accountNames = values.lines.map((line) =>
               line.account.split(':').last(),
             );
@@ -962,6 +992,10 @@ export const EditTransaction: React.FC<{
       >
         {(formik) => (
           <Form>
+            <DirtyReporter
+              dirty={formik.dirty}
+              onChange={props.onDirtyChange}
+            />
             {page === 1 ? (
               <>
                 <Margin>
@@ -997,7 +1031,7 @@ export const EditTransaction: React.FC<{
                     <Field type="date" name="date" />
                   </Margin>
                 </div>
-                {formik.values.txType !== 'transfer' && (
+                {showPayee(formik.values.txType) && (
                   <Margin>
                     <RequiredField
                       error={
@@ -1102,7 +1136,7 @@ export const EditTransaction: React.FC<{
                       }
 
                       if (
-                        formik.values.txType !== 'transfer' &&
+                        showPayee(formik.values.txType) &&
                         formik.values.payee === ''
                       ) {
                         formik.setFieldTouched('payee', true, true);

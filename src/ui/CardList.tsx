@@ -1,3 +1,4 @@
+import type { EnhancedExpenseLine } from '../parser';
 import { TransactionKind } from '../transaction-utils';
 import React from 'react';
 
@@ -36,6 +37,9 @@ export interface CardLayoutChoice {
   // Column widths (px) applied as `--ledger-card-<name>-w` CSS variables to
   // keep the pieces aligned across cards.
   widths?: ColumnWidths;
+  // Compact only: the payee goes on its own line below the date, because
+  // `date payee` does not fit on one line for every card.
+  stackDate?: boolean;
 }
 
 /**
@@ -50,6 +54,7 @@ export type CardLayoutChooser = (
 
 const sameChoice = (a: CardLayoutChoice, b: CardLayoutChoice): boolean =>
   a.layout === b.layout &&
+  !!a.stackDate === !!b.stackDate &&
   JSON.stringify(a.widths ?? {}) === JSON.stringify(b.widths ?? {});
 
 /**
@@ -122,7 +127,9 @@ export const cardListProps = (
     style[`--ledger-card-${name}-w`] = `${width}px`;
   });
   return {
-    className: `ledger-card-layout-${choice.layout}`,
+    className: `ledger-card-layout-${choice.layout}${
+      choice.stackDate ? ' ledger-card-date-stacked' : ''
+    }`,
     style: style as React.CSSProperties,
   };
 };
@@ -158,6 +165,76 @@ export const cardEditProps = (
     }
   },
 });
+
+/**
+ * compactChoice is the compact layout, with the date and the payee sharing a
+ * line only if they fit side by side on every card. `side` is the width of
+ * the card's right-hand column (amount and any action button).
+ */
+export const compactChoice = (
+  w: ColumnWidths,
+  fits: (needed: number) => boolean,
+  side: number,
+): CardLayoutChoice => {
+  const { date = 0, payee = 0, total = 0 } = w;
+  return {
+    layout: 'compact',
+    widths: { date, total },
+    stackDate: !fits(date + CARD_GAP + payee + CARD_GAP + side),
+  };
+};
+
+/**
+ * accountWithMemo labels a posting by its account, followed by the posting's
+ * memo in parentheses when it has one.
+ */
+export const accountWithMemo = (line: EnhancedExpenseLine): string => {
+  const memo = line.comment?.trim();
+  return memo ? `${line.account} (${memo})` : line.account;
+};
+
+/**
+ * fromToLabels returns the "from" and "to" labels of a transaction's
+ * postings: the last posting is "from", the others are "to". With more than
+ * two postings "to" reads "Multiple", followed by those postings' memos (if
+ * any) in parentheses, separated by "; ".
+ */
+export const fromToLabels = (
+  lines: EnhancedExpenseLine[],
+): { from: string; to: string } => {
+  if (lines.length === 0) {
+    return { from: '', to: '' };
+  }
+  const from = accountWithMemo(lines[lines.length - 1]);
+  if (lines.length === 2) {
+    return { from, to: accountWithMemo(lines[0]) };
+  }
+  const memos = lines
+    .slice(0, -1)
+    .map((line) => line.comment?.trim())
+    .filter((memo): memo is string => !!memo);
+  return {
+    from,
+    to: memos.length > 0 ? `Multiple (${memos.join('; ')})` : 'Multiple',
+  };
+};
+
+/**
+ * useEditingCard tracks which card's edit form is open, so that card can stay
+ * highlighted until the form closes. `open(key)` returns the callback to hand
+ * to the form as its close notification.
+ */
+export const useEditingCard = (): {
+  editingKey: string | null;
+  open: (key: string) => () => void;
+} => {
+  const [editingKey, setEditingKey] = React.useState<string | null>(null);
+  const open = React.useCallback((key: string) => {
+    setEditingKey(key);
+    return () => setEditingKey((prev) => (prev === key ? null : prev));
+  }, []);
+  return { editingKey, open };
+};
 
 /**
  * Subtle kind markers: the amount is tinted green (income), red (expense) or
@@ -200,8 +277,18 @@ export const cardListStyles = `
     cursor: pointer;
   }
 
-  .ledger-card:hover {
+  /* Only devices with a real pointer get a hover highlight: on touch screens
+     :hover sticks to the last tapped card after its edit form has closed. */
+  @media (hover: hover) {
+    .ledger-card:hover {
+      background: var(--background-secondary);
+    }
+  }
+
+  /* The card whose edit form is currently open. */
+  .ledger-card.is-editing {
     background: var(--background-secondary);
+    border-color: var(--interactive-accent);
   }
 
   .ledger-card:focus-visible {
@@ -209,29 +296,14 @@ export const cardListStyles = `
     outline-offset: 1px;
   }
 
-  /* Compact: the pieces stacked on the left, the amount (and possibly the
-     action buttons) on the right. min-width:0 lets long account names wrap
-     inside the flex row instead of overflowing. */
-  .ledger-card-body {
-    display: flex;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .ledger-card-info {
-    flex-grow: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
+  /* The right-hand side of a compact card: the amount, with any action
+     button below it, vertically centered like the medium/tall layouts. */
   .ledger-card-side {
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    justify-content: space-between;
+    justify-content: center;
     gap: 8px;
   }
 
@@ -341,6 +413,36 @@ export const cardListStyles = `
 
   .ledger-card-top > .ledger-card-date {
     flex-shrink: 0;
+  }
+
+  .ledger-card-top > .ledger-card-date {
+    width: var(--ledger-card-date-w, auto);
+  }
+
+  /* Compact uses the same row/left/top structure as medium and tall, so the
+     lines keep the same spacing when the layout changes. Only here may the
+     text wrap, and "from ➜ to" goes on two lines. */
+  &.ledger-card-layout-compact .ledger-card-payee,
+  &.ledger-card-layout-compact .ledger-card-text {
+    flex-wrap: wrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Compact, when "date payee" doesn't fit on one line for every card: the
+     payee goes below the date on all of them, keeping a full pill line's
+     height so cards with and without pills match. */
+  &.ledger-card-date-stacked .ledger-card-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    min-height: 0;
+  }
+
+  &.ledger-card-date-stacked .ledger-card-top > .ledger-card-payee {
+    flex: none;
+    width: 100%;
+    min-height: max(calc(1.2em + 6px), 25px);
   }
 
   .ledger-card-top > .ledger-card-payee {

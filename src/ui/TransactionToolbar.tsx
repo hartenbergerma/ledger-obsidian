@@ -7,7 +7,9 @@ import styled from 'styled-components';
  * SearchIcon is the magnifying-glass glyph used for the transaction search
  * control.
  */
-const SearchIcon: React.FC<{ size?: number }> = ({ size = 16 }): JSX.Element => (
+const SearchIcon: React.FC<{ size?: number }> = ({
+  size = 16,
+}): JSX.Element => (
   <svg
     width={size}
     height={size}
@@ -25,8 +27,7 @@ const SearchIcon: React.FC<{ size?: number }> = ({ size = 16 }): JSX.Element => 
 
 const ToolbarStyle = styled.div`
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: 4px 0 12px;
 
@@ -54,14 +55,21 @@ const ToolbarStyle = styled.div`
     height: 18px !important;
   }
 
-  /* On desktop the add button sits on the far left, immediately followed by the
-     search control; the tag filter follows. On mobile this is overridden below
-     so the search sits on the left and the add button is pinned to the right.
-     Collapsed the search is just a round icon button; expanded it becomes a
-     search bar. */
+  /* The search control and (while the search is open) the tag filter share
+     the main area on the left; the add button is pinned to the right of the
+     first line. The tag filter sits beside the search bar when both fit and
+     only wraps below it when they don't. */
+  .ledger-toolbar-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
   .ledger-search {
     flex: 0 0 auto;
-    order: 2;
   }
 
   .ledger-search-bar {
@@ -82,8 +90,8 @@ const ToolbarStyle = styled.div`
   .ledger-search-input {
     border: none;
     background: transparent;
-    width: 180px;
-    max-width: 100%;
+    width: 100%;
+    min-width: 0;
     margin: 0;
     padding: 4px 0;
   }
@@ -113,13 +121,23 @@ const ToolbarStyle = styled.div`
     color: var(--text-normal);
   }
 
-  /* The tag filter (only shown while the search is open) takes the middle and
-     grows to fill the row. min-width:0 lets it shrink so the add button stays on
-     the row. */
+  /* Expanded search: a search bar that grows up to a comfortable width. */
+  &.ledger-toolbar-search-open .ledger-search {
+    flex: 1 1 220px;
+    max-width: 320px;
+  }
+
+  &.ledger-toolbar-search-open .ledger-search-bar {
+    display: flex;
+  }
+
+  /* The tag filter sits next to the search bar only if all of its pills fit
+     there on one line: its flex basis is its unwrapped (one-line) width, so
+     otherwise the whole filter moves to the line below, where it may shrink
+     and wrap its pills. */
   .ledger-toolbar-tags {
     flex: 1 1 auto;
     min-width: 0;
-    order: 3;
   }
 
   /* The tag filter supplies its own outer margin when standalone; inside the
@@ -128,60 +146,15 @@ const ToolbarStyle = styled.div`
     margin: 0;
   }
 
-  /* On desktop, tighten the space between the search field and the tag filter
-     (the flex gap is otherwise a little wide there). */
-  &:not(.ledger-toolbar-mobile) .ledger-toolbar-tags {
-    margin-left: -4px;
-  }
-
-  /* On desktop the add button leads the row, directly left of the search
-     control. */
   .ledger-toolbar-add {
     flex: 0 0 auto;
-    order: 1;
-    margin: 0;
-  }
-
-  /* Mobile: restore the search-on-the-left / add-on-the-right arrangement. */
-  &.ledger-toolbar-mobile .ledger-search {
-    order: 1;
-  }
-
-  &.ledger-toolbar-mobile .ledger-toolbar-add {
-    order: 3;
-    margin-left: auto;
+    margin: 0 0 0 auto;
   }
 
   /* Larger, easier touch targets for the round buttons on mobile. */
   &.ledger-toolbar-mobile .ledger-icon-button {
     width: 40px;
     height: 40px;
-  }
-
-  /* Expanded search: on desktop it is a fixed-ish width search bar so the tag
-     filter is simply shifted to the right. */
-  &.ledger-toolbar-search-open .ledger-search {
-    flex: 0 1 280px;
-  }
-
-  &.ledger-toolbar-search-open .ledger-search-input {
-    width: 100%;
-  }
-
-  /* On mobile, an expanded search bar grows to fill the first line (with the add
-     button still pinned to its right) and the tag filter wraps onto the line
-     below. */
-  &.ledger-toolbar-mobile.ledger-toolbar-search-open .ledger-search {
-    flex: 1 1 auto;
-  }
-
-  &.ledger-toolbar-mobile.ledger-toolbar-search-open .ledger-toolbar-add {
-    order: 2;
-  }
-
-  &.ledger-toolbar-mobile.ledger-toolbar-search-open .ledger-toolbar-tags {
-    order: 3;
-    flex-basis: 100%;
   }
 `;
 
@@ -285,7 +258,7 @@ const AddButton: React.FC<{ onClick: () => void }> = ({
 /**
  * TransactionToolbar renders the controls above a transaction list: a round
  * search/filter button on the left and a round "Add to Ledger" button on the
- * right. Clicking the search button reveals a search bar (searching the Payee
+ * right (on both desktop and mobile). Clicking the search button reveals a search bar (searching the Payee
  * and memos) together with the tag filter; it only closes when the query is empty, no tag is
  * selected and the user leaves the field.
  */
@@ -346,29 +319,31 @@ export const TransactionToolbar: React.FC<{
         }, 0);
       }}
     >
-      <SearchControl
-        open={open}
-        onOpen={() => setOpen(true)}
-        onClear={() => props.onSearchChange('')}
-        onEscape={() => {
-          if (props.search !== '') {
-            props.onSearchChange('');
-          } else {
-            closeIfEmpty();
-          }
-        }}
-        value={props.search}
-        onChange={props.onSearchChange}
-      />
-      {open ? (
-        <div className="ledger-toolbar-tags">
-          <TagFilter
-            allTags={props.allTags}
-            selectedTag={props.selectedTag}
-            onToggleTag={props.onToggleTag}
-          />
-        </div>
-      ) : null}
+      <div className="ledger-toolbar-main">
+        <SearchControl
+          open={open}
+          onOpen={() => setOpen(true)}
+          onClear={() => props.onSearchChange('')}
+          onEscape={() => {
+            if (props.search !== '') {
+              props.onSearchChange('');
+            } else {
+              closeIfEmpty();
+            }
+          }}
+          value={props.search}
+          onChange={props.onSearchChange}
+        />
+        {open ? (
+          <div className="ledger-toolbar-tags">
+            <TagFilter
+              allTags={props.allTags}
+              selectedTag={props.selectedTag}
+              onToggleTag={props.onToggleTag}
+            />
+          </div>
+        ) : null}
+      </div>
       <AddButton onClick={props.onAdd} />
     </ToolbarStyle>
   );
