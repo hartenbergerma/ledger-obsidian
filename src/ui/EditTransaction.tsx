@@ -1210,6 +1210,7 @@ export const EditTransaction: React.FC<{
                   ariaLabel="Payee"
                   preferAbove={inSheet}
                   suggestions={props.txCache.payees}
+                  newValueLabel="New payee"
                   onSelectValue={(payee: string) =>
                     autofillAccounts(formik, payee.trim(), intent)
                   }

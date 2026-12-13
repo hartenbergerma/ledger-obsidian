@@ -1,3 +1,4 @@
+import { SuggestItem as Item, withTypedValue } from './suggest-items';
 import { onVisibleAreaChange, visibleBounds } from './viewport';
 import { FieldProps } from 'formik';
 import Fuse from 'fuse.js';
@@ -6,12 +7,6 @@ import ReactDOM from 'react-dom';
 
 // TODO: Consider switching from Fuse to Match-Sorter
 // https://github.com/kentcdodds/match-sorter
-
-interface Item {
-  value: string;
-  // 0 for the main suggestions, 1 for the "other" group.
-  group: 0 | 1;
-}
 
 // The list shows at most this tall (about seven entries) and scrolls.
 const MAX_LIST_HEIGHT = 240;
@@ -47,6 +42,14 @@ export const TextSuggest: React.FC<
     // bottom sheet on phones, where the free space is above the form).
     preferAbove?: boolean;
     inputRef?: (el: HTMLInputElement | null) => void;
+    /**
+     * newValueLabel makes the field free text first: what the user typed is
+     * the first, highlighted row (e.g. `New payee "Amazon"`), so Enter keeps
+     * it and a suggestion takes an arrow key or a click. With an empty field
+     * nothing is highlighted. Without it, the best match is highlighted and
+     * Enter picks it (used for accounts, which are nearly always existing).
+     */
+    newValueLabel?: string;
 
     /**
      * onSelectValue is called whenever the user commits a value to the field,
@@ -59,6 +62,7 @@ export const TextSuggest: React.FC<
   } & FieldProps<string, any>
 > = (props): JSX.Element => {
   const displayCount = props.displayCount ?? 50;
+  const freeText = props.newValueLabel !== undefined;
   const [currentValue, setCurrentValue] = React.useState(props.field.value);
   const [focused, setFocused] = React.useState(false);
   const [visible, setVisibility] = React.useState(false);
@@ -90,8 +94,14 @@ export const TextSuggest: React.FC<
     // Keep the groups in order; within a group keep the match ranking.
     const primary = matches.filter((i) => i.group === 0).slice(0, displayCount);
     const other = matches.filter((i) => i.group === 1).slice(0, displayCount);
-    return [...primary, ...other];
-  }, [currentValue, allItems, fuse, displayCount]);
+    const ranked = [...primary, ...other];
+    return freeText ? withTypedValue(ranked, allItems, query) : ranked;
+  }, [currentValue, allItems, fuse, displayCount, freeText]);
+
+  // The row highlighted when the list opens or the text changes. A free-text
+  // field highlights nothing while empty, so Enter does not pick a value.
+  const firstIndex = (text: string): number =>
+    freeText && (text ?? '').trim() === '' ? -1 : 0;
 
   React.useEffect(() => {
     setSelectedIndex((i) => Math.min(i, Math.max(items.length - 1, 0)));
@@ -201,11 +211,13 @@ export const TextSuggest: React.FC<
           onChange={(e) => {
             setVisibility(true);
             setCurrentValue(e.target.value);
+            // The list changes with the text, so start again at the top.
+            setSelectedIndex(firstIndex(e.target.value));
           }}
           onFocus={() => {
             setFocused(true);
             setVisibility(true);
-            setSelectedIndex(0);
+            setSelectedIndex(firstIndex(currentValue));
           }}
           onBlur={(e) => {
             setFocused(false);
@@ -259,6 +271,7 @@ export const TextSuggest: React.FC<
             onClick={() => {
               commitValue('');
               setVisibility(true);
+              setSelectedIndex(firstIndex(''));
               inputRef.current?.focus();
             }}
           >
@@ -284,7 +297,9 @@ export const TextSuggest: React.FC<
               onTouchMove={(e) => e.stopPropagation()}
             >
               {items.map((item, i) => (
-                <React.Fragment key={`${item.group}:${item.value}`}>
+                <React.Fragment
+                  key={`${item.isNew ? 'new' : item.group}:${item.value}`}
+                >
                   {showHeadings &&
                   labels &&
                   (i === 0 || items[i - 1].group !== item.group) ? (
@@ -306,7 +321,16 @@ export const TextSuggest: React.FC<
                     }}
                     onMouseOver={() => setSelectedIndex(i)}
                   >
-                    {item.value}
+                    {item.isNew ? (
+                      <span className="ledger-suggest-new">
+                        <span className="ledger-suggest-new-label">
+                          + {props.newValueLabel}
+                        </span>{' '}
+                        “{item.value}”
+                      </span>
+                    ) : (
+                      item.value
+                    )}
                   </div>
                 </React.Fragment>
               ))}

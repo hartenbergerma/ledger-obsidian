@@ -156,6 +156,10 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
   color: var(--text-faint);
 }
 
+.ledger-suggest-list .ledger-suggest-new-label {
+  color: var(--text-muted);
+}
+
 /* Row 1: the type button sits inside the amount field. */
 .ledger-form .ledger-amount {
   flex: 1 1 auto;
