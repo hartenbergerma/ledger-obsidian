@@ -44,7 +44,7 @@ export interface ISettings {
   /**
    * attachmentFolder is the vault folder that files attached to transactions
    * (e.g. photos of receipts) are saved to. An empty string means Obsidian's
-   * attachment folder plus `/receipts`.
+   * attachment folder plus `/ledger`.
    */
   attachmentFolder: string;
 }

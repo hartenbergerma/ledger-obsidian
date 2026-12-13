@@ -1,4 +1,8 @@
-import { resolveAttachmentFolder } from './attachment-utils';
+import {
+  renamedPath,
+  renameLinks,
+  resolveAttachmentFolder,
+} from './attachment-utils';
 import { getTransactionCache, LedgerModifier } from './file-interface';
 import { billIcon } from './graphics';
 import { LedgerView, LedgerViewType } from './ledgerview';
@@ -82,6 +86,36 @@ export default class LedgerPlugin extends Plugin {
         if (file.path === this.settings.ledgerFile) {
           this.updateTransactionCache();
         }
+      }),
+    );
+
+    // When the ledger file (or a folder containing it) is renamed or moved,
+    // follow it so the setting keeps pointing at it. Obsidian also only
+    // updates links in the notes it indexes, not in the ledger file, so keep
+    // transaction attachment links pointing at renamed or moved files (and
+    // folders) here.
+    this.registerEvent(
+      this.app.vault.on('rename', (file: TAbstractFile, oldPath: string) => {
+        const ledgerPath = renamedPath(
+          this.settings.ledgerFile,
+          oldPath,
+          file.path,
+        );
+        if (ledgerPath !== undefined) {
+          // Updated right away so views and handlers comparing paths keep
+          // recognising the ledger file; persisted in the queue below.
+          this.settings.ledgerFile = ledgerPath;
+        }
+        // Renaming a folder fires an event per file; run them one at a time
+        // so each sees the previous one's changes.
+        this.renameQueue = this.renameQueue
+          .then(async () => {
+            if (ledgerPath !== undefined) {
+              await this.saveSettings();
+            }
+            await this.updateLinksAfterRename(file.path, oldPath);
+          })
+          .catch((e) => console.error('ledger: handling a rename failed', e));
       }),
     );
 
@@ -279,10 +313,37 @@ export default class LedgerPlugin extends Plugin {
     this.txCacheSubscriptions.remove(fn);
   };
 
+  private renameQueue: Promise<void> = Promise.resolve();
+
+  /**
+   * updateLinksAfterRename rewrites links in the ledger file that pointed at
+   * `oldPath` (a file, or a folder containing linked files) to `newPath`.
+   */
+  private readonly updateLinksAfterRename = async (
+    newPath: string,
+    oldPath: string,
+  ): Promise<void> => {
+    const ledger = this.app.vault.getAbstractFileByPath(
+      this.settings.ledgerFile,
+    );
+    if (!(ledger instanceof TFile) || ledger.path === newPath) {
+      return;
+    }
+    const before = await this.app.vault.read(ledger);
+    const { contents, count } = renameLinks(before, oldPath, newPath);
+    if (count === 0) {
+      return;
+    }
+    await this.app.vault.modify(ledger, contents);
+    new Notice(
+      `Updated ${count} attachment link${count === 1 ? '' : 's'} in the ledger`,
+    );
+  };
+
   /**
    * attachmentFolder returns the vault folder files attached to transactions
    * are saved to. With `ignoreSetting` it returns the default used when the
-   * setting is empty: Obsidian's attachment folder + "/receipts".
+   * setting is empty: Obsidian's attachment folder + "/ledger".
    */
   public readonly attachmentFolder = (ignoreSetting = false): string => {
     // attachmentFolderPath is not part of the public API typings.

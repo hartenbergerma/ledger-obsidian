@@ -4,7 +4,7 @@
  */
 
 /** The subfolder of Obsidian's attachment folder used by default. */
-export const DEFAULT_ATTACHMENT_SUBFOLDER = 'receipts';
+export const DEFAULT_ATTACHMENT_SUBFOLDER = 'ledger';
 
 const trimSlashes = (path: string): string =>
   path.replace(/^\/+/, '').replace(/\/+$/, '');
@@ -25,7 +25,7 @@ const parentFolder = (path: string): string => {
  *
  * A non-empty `setting` (the plugin setting) is used as is. Otherwise the
  * folder is Obsidian's attachment folder (`obsidianAttachmentPath`, the
- * `attachmentFolderPath` config value) plus `/receipts`, where Obsidian's value
+ * `attachmentFolderPath` config value) plus `/ledger`, where Obsidian's value
  * may be empty or `/` (vault root), `./sub` (relative to the ledger file's
  * folder) or a plain folder path.
  */
@@ -99,3 +99,45 @@ export const uniquePath = (
 /** linkBasename returns the file name part of a linked vault path. */
 export const linkBasename = (path: string): string =>
   path.slice(path.lastIndexOf('/') + 1);
+
+/**
+ * renamedPath returns where `path` ends up after the file or folder `oldPath`
+ * was renamed or moved to `newPath`: `newPath` itself, the same file inside the
+ * renamed folder, or undefined when the rename does not affect `path`.
+ */
+export const renamedPath = (
+  path: string,
+  oldPath: string,
+  newPath: string,
+): string | undefined => {
+  if (path === oldPath) {
+    return newPath;
+  }
+  if (path.startsWith(`${oldPath}/`)) {
+    return newPath + path.slice(oldPath.length);
+  }
+  return undefined;
+};
+
+/**
+ * renameLinks rewrites the links (`[[path]]`) in a ledger file's contents after
+ * a vault file or folder was renamed or moved from `oldPath` to `newPath`.
+ * A link to `oldPath` itself, or to a file inside the folder `oldPath`, is
+ * updated. It returns the new contents and how many links changed.
+ */
+export const renameLinks = (
+  contents: string,
+  oldPath: string,
+  newPath: string,
+): { contents: string; count: number } => {
+  let count = 0;
+  const updated = contents.replace(/\[\[([^\]]+)\]\]/g, (match, inner) => {
+    const renamed = renamedPath((inner as string).trim(), oldPath, newPath);
+    if (renamed === undefined) {
+      return match;
+    }
+    count++;
+    return `[[${renamed}]]`;
+  });
+  return { contents: updated, count };
+};

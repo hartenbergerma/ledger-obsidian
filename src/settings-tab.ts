@@ -58,7 +58,7 @@ export class SettingsTab extends PluginSettingTab {
       .setName('Attachment folder')
       .setDesc(
         'Folder where pictures and files linked to transactions are saved. ' +
-          'Leave empty to use Obsidian\'s attachment folder + "/receipts".',
+          'Leave empty to use Obsidian\'s attachment folder + "/ledger".',
       )
       .addText((text) => {
         text

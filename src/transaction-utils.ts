@@ -259,7 +259,7 @@ export const sanitizeTag = (raw: string): string =>
 /**
  * A transaction may link to one file in the vault (e.g. a photo of a receipt).
  * The link is stored as a wikilink holding the file's full vault path in the
- * transaction comment, e.g. `lunch #work [[Attachments/receipts/a b.jpg]]`. It
+ * transaction comment, e.g. `lunch #work [[Attachments/ledger/a b.jpg]]`. It
  * is removed before the comment is split into memo and tags, so paths may
  * contain spaces.
  */
