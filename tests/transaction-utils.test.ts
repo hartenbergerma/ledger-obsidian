@@ -11,9 +11,11 @@ import {
   formatTransaction,
   getAccountsForPayee,
   getCurrency,
+  getLinkFromComment,
   getMemoFromComment,
   getTagsFromComment,
   getTotal,
+  getTransactionLink,
   getTransactionTag,
   makeAccountTree,
   Node,
@@ -765,6 +767,53 @@ describe('tags', () => {
       const comment = formatComment('lunch with team', ['work']);
       expect(getMemoFromComment(comment)).toEqual('lunch with team');
       expect(getTagsFromComment(comment)).toEqual(['work']);
+    });
+  });
+
+  describe('links in comments', () => {
+    const comment =
+      'weekly shop #food [[Attachments/receipts/2026-12-13 Rewe.jpg]]';
+
+    test.each<[string | undefined, string | undefined]>([
+      [undefined, undefined],
+      ['', undefined],
+      ['just a memo #tag', undefined],
+      ['[[receipt.pdf]]', 'receipt.pdf'],
+      [comment, 'Attachments/receipts/2026-12-13 Rewe.jpg'],
+      ['[[]]', undefined],
+    ])('getLinkFromComment(%p) === %p', (input, expected) => {
+      expect(getLinkFromComment(input)).toEqual(expected);
+    });
+
+    test('the link is not part of the memo or the tags', () => {
+      expect(getMemoFromComment(comment)).toEqual('weekly shop');
+      expect(getTagsFromComment(comment)).toEqual(['food']);
+    });
+
+    test('formatComment writes the link last', () => {
+      expect(formatComment('shop', ['food'], 'a b.jpg')).toEqual(
+        'shop #food [[a b.jpg]]',
+      );
+      expect(formatComment('', [], 'a.jpg')).toEqual('[[a.jpg]]');
+      expect(formatComment('shop', [], '')).toEqual('shop');
+    });
+
+    test('round trips through the ledger file', () => {
+      const contents = `2026-12-13 Rewe    ; ${comment}
+    Expenses:Food    €42.10
+    Assets:Checking`;
+      const txCache = parse(contents, settingsWithDefaults({}));
+      expect(txCache.parsingErrors).toEqual([]);
+      const tx = txCache.transactions[0];
+      expect(getTransactionLink(tx)).toEqual(
+        'Attachments/receipts/2026-12-13 Rewe.jpg',
+      );
+      expect(txCache.tags).toEqual(['food']);
+      const reparsed = parse(
+        formatTransaction(tx, '€'),
+        settingsWithDefaults({}),
+      ).transactions[0];
+      expect(getTransactionLink(reparsed)).toEqual(getTransactionLink(tx));
     });
   });
 

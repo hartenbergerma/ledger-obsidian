@@ -1,3 +1,5 @@
+import { attachmentFileName, uniquePath } from './attachment-utils';
+import { pickVaultFile } from './attachments';
 import LedgerPlugin from './main';
 import {
   AddExpenseModal,
@@ -22,11 +24,16 @@ import {
 } from './recurring';
 import type { ISettings } from './settings';
 import {
+  formatComment,
   formatDisplayDate,
   formatTransaction,
+  getMemoFromComment,
+  getTagsFromComment,
   getTotal,
+  getTransactionLink,
 } from './transaction-utils';
-import type { MetadataCache, TFile, Vault } from 'obsidian';
+import type { MetadataCache, Vault } from 'obsidian';
+import { App, Notice, Platform, TFile } from 'obsidian';
 
 export class LedgerModifier {
   private readonly plugin: LedgerPlugin;
@@ -35,6 +42,10 @@ export class LedgerModifier {
   constructor(plugin: LedgerPlugin, ledgerFile: TFile) {
     this.plugin = plugin;
     this.ledgerFile = ledgerFile;
+  }
+
+  public get app(): App {
+    return this.plugin.app;
   }
 
   public setLedgerFile(ledgerFile: TFile): void {
@@ -166,7 +177,12 @@ export class LedgerModifier {
       )}? This cannot be undone.`,
       'Delete',
       () => {
-        this.deleteTransaction(tx);
+        const link = getTransactionLink(tx);
+        this.deleteTransaction(tx).then(() => {
+          if (link) {
+            this.promptTrashUnusedLink(link, tx);
+          }
+        });
         onDeleted?.();
       },
     ).open();
@@ -282,8 +298,24 @@ export class LedgerModifier {
   public async createRecurring(
     rt: RecurringTransaction,
     firstDateISO: string,
+    firstLink?: string,
   ): Promise<void> {
-    const tx = materializeTransaction(rt, firstDateISO);
+    const materialized = materializeTransaction(rt, firstDateISO);
+    // A linked file (e.g. a receipt) belongs to the first occurrence only, not
+    // to the schedule.
+    const tx = firstLink
+      ? {
+          ...materialized,
+          value: {
+            ...materialized.value,
+            comment: formatComment(
+              getMemoFromComment(materialized.value.comment),
+              getTagsFromComment(materialized.value.comment),
+              firstLink,
+            ),
+          },
+        }
+      : materialized;
     const txStr = formatTransaction(tx, this.plugin.settings.currencySymbol);
     await this.appendLedger(txStr);
 
@@ -337,6 +369,109 @@ export class LedgerModifier {
         onDeleted?.();
       },
     ).open();
+  }
+
+  /**
+   * saveAttachment writes a file picked from the device into the attachment
+   * folder, named after the transaction's date and payee, and returns its
+   * vault path.
+   */
+  public async saveAttachment(
+    file: File,
+    date: string,
+    payee: string,
+  ): Promise<string> {
+    const vault = this.plugin.app.vault;
+    const folder = this.plugin.attachmentFolder();
+    if (folder !== '' && !vault.getAbstractFileByPath(folder)) {
+      await vault.createFolder(folder);
+    }
+    const path = uniquePath(
+      folder,
+      attachmentFileName(date, payee, file.name),
+      (p) => !!vault.getAbstractFileByPath(p),
+    );
+    await vault.createBinary(path, await file.arrayBuffer());
+    return path;
+  }
+
+  /** linkExists reports whether a linked vault path points at a file. */
+  public linkExists(path: string): boolean {
+    return this.plugin.app.vault.getAbstractFileByPath(path) instanceof TFile;
+  }
+
+  /**
+   * openLink opens a linked file in Obsidian: in a new tab on desktop, in the
+   * current view on mobile.
+   */
+  public openLink(path: string): void {
+    if (!this.linkExists(path)) {
+      new Notice(`Linked file not found: ${path}`);
+      return;
+    }
+    this.plugin.app.workspace.openLinkText(
+      path,
+      this.ledgerFile.path,
+      !Platform.isMobile,
+    );
+  }
+
+  /**
+   * promptTrashUnusedLink is called after a transaction stopped linking to
+   * `path` (the link was removed or replaced, or the transaction deleted). If
+   * no other transaction links to the file, it asks whether to move the file
+   * to the trash. `changedTx` is the transaction as it was before the change;
+   * it is ignored when looking for other transactions using the file.
+   */
+  public promptTrashUnusedLink(
+    path: string,
+    changedTx: EnhancedTransaction,
+  ): void {
+    const file = this.plugin.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) {
+      return;
+    }
+    const stillLinked = this.plugin.txCache.transactions.some(
+      (t) =>
+        t.block.firstLine !== changedTx.block.firstLine &&
+        getTransactionLink(t) === path,
+    );
+    if (stillLinked) {
+      return;
+    }
+    new ConfirmModal(
+      this.plugin.app,
+      'Remove attachment?',
+      `"${file.name}" is no longer linked to any transaction. Move it to the trash?`,
+      'Move to trash',
+      () => {
+        this.trashFile(file);
+      },
+      'Keep file',
+    ).open();
+  }
+
+  /** pickVaultFile lets the user choose an existing file in the vault. */
+  public async pickVaultFile(): Promise<string | undefined> {
+    const file = await pickVaultFile(this.plugin.app, this.ledgerFile.path);
+    return file?.path;
+  }
+
+  /**
+   * trashFile moves a file to the trash, following the user's "Deleted files"
+   * setting where this Obsidian version supports it (fileManager.trashFile is
+   * not in these API typings) and the system trash otherwise.
+   */
+  private async trashFile(file: TFile): Promise<void> {
+    const fileManager = this.plugin.app.fileManager as unknown as {
+      trashFile?: (f: TFile) => Promise<void>;
+    };
+    if (fileManager.trashFile) {
+      await fileManager.trashFile(file);
+    } else {
+      await this.plugin.app.vault.trash(file, true);
+    }
+    new Notice(`Moved "${file.name}" to the trash`);
   }
 
   /**

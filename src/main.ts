@@ -1,3 +1,4 @@
+import { resolveAttachmentFolder } from './attachment-utils';
 import { getTransactionCache, LedgerModifier } from './file-interface';
 import { billIcon } from './graphics';
 import { LedgerView, LedgerViewType } from './ledgerview';
@@ -276,6 +277,24 @@ export default class LedgerPlugin extends Plugin {
     fn: (txCache: TransactionCache) => void,
   ): void => {
     this.txCacheSubscriptions.remove(fn);
+  };
+
+  /**
+   * attachmentFolder returns the vault folder files attached to transactions
+   * are saved to. With `ignoreSetting` it returns the default used when the
+   * setting is empty: Obsidian's attachment folder + "/receipts".
+   */
+  public readonly attachmentFolder = (ignoreSetting = false): string => {
+    // attachmentFolderPath is not part of the public API typings.
+    const vault = this.app.vault as unknown as {
+      getConfig?: (key: string) => unknown;
+    };
+    const obsidianPath = vault.getConfig?.('attachmentFolderPath');
+    return resolveAttachmentFolder(
+      ignoreSetting ? '' : this.settings.attachmentFolder,
+      typeof obsidianPath === 'string' ? obsidianPath : undefined,
+      this.settings.ledgerFile,
+    );
   };
 
   public readonly createLedgerFileIfMissing = async (): Promise<TFile> => {

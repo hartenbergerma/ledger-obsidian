@@ -257,6 +257,31 @@ export const sanitizeTag = (raw: string): string =>
     .replace(/[.,;:!?]+$/, '');
 
 /**
+ * A transaction may link to one file in the vault (e.g. a photo of a receipt).
+ * The link is stored as a wikilink holding the file's full vault path in the
+ * transaction comment, e.g. `lunch #work [[Attachments/receipts/a b.jpg]]`. It
+ * is removed before the comment is split into memo and tags, so paths may
+ * contain spaces.
+ */
+const LINK_PATTERN = /\[\[([^\]]+)\]\]/;
+
+/** stripLink removes the link (if any) from a comment. */
+const stripLink = (comment: string): string =>
+  comment.replace(new RegExp(LINK_PATTERN.source, 'g'), ' ');
+
+/**
+ * getLinkFromComment returns the vault path linked from a comment, or
+ * undefined when it has no link.
+ */
+export const getLinkFromComment = (
+  comment: string | undefined,
+): string | undefined => {
+  const match = comment?.match(LINK_PATTERN);
+  const link = match?.[1].trim();
+  return link ? link : undefined;
+};
+
+/**
  * getTagsFromComment extracts the tag names (without the leading `#`) from a
  * comment string, in the order they appear.
  */
@@ -264,7 +289,7 @@ export const getTagsFromComment = (comment: string | undefined): string[] => {
   if (!comment) {
     return [];
   }
-  return comment
+  return stripLink(comment)
     .split(/\s+/)
     .filter((token) => token.length > 1 && token.startsWith('#'))
     .map((token) => sanitizeTag(token))
@@ -279,7 +304,7 @@ export const getMemoFromComment = (comment: string | undefined): string => {
   if (!comment) {
     return '';
   }
-  return comment
+  return stripLink(comment)
     .split(/\s+/)
     .filter((token) => !(token.length > 1 && token.startsWith('#')))
     .join(' ')
@@ -287,17 +312,20 @@ export const getMemoFromComment = (comment: string | undefined): string => {
 };
 
 /**
- * formatComment combines a memo and a set of tags back into a single comment
- * string suitable for storing in the ledger file. Returns undefined when there
- * is neither a memo nor any tags.
+ * formatComment combines a memo, a set of tags and an optional link back into a
+ * single comment string suitable for storing in the ledger file. Returns
+ * undefined when there is no memo, no tags and no link.
  */
 export const formatComment = (
   memo: string,
   tags: string[],
+  link?: string,
 ): string | undefined => {
-  const parts = [memo.trim(), ...tags.map((tag) => `#${tag}`)].filter(
-    (part) => part.length > 0,
-  );
+  const parts = [
+    memo.trim(),
+    ...tags.map((tag) => `#${tag}`),
+    link ? `[[${link}]]` : '',
+  ].filter((part) => part.length > 0);
   return parts.length > 0 ? parts.join(' ') : undefined;
 };
 
@@ -307,6 +335,14 @@ export const formatComment = (
  */
 export const getTransactionTags = (tx: EnhancedTransaction): string[] =>
   getTagsFromComment(tx.value.comment);
+
+/**
+ * getTransactionLink returns the vault path of the file linked to a
+ * transaction, or undefined when it has none.
+ */
+export const getTransactionLink = (
+  tx: EnhancedTransaction,
+): string | undefined => getLinkFromComment(tx.value.comment);
 
 /**
  * Recurring transactions generated from a schedule are marked with a tag of the

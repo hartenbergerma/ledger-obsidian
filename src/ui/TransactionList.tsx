@@ -16,6 +16,7 @@ import {
   formatDisplayDate,
   getTotal,
   getTransactionKind,
+  getTransactionLink,
   getVisibleTransactionTags,
   isFutureTransaction,
   RECURRING_TAG_FILTER,
@@ -36,6 +37,7 @@ import {
   useEditingCard,
 } from './CardList';
 import { ChartSegment } from './chartInteraction';
+import { LinkPill } from './Link';
 import { RecurringPill } from './Recurring';
 import { TagPill } from './Tag';
 import { TransactionToolbar } from './TransactionToolbar';
@@ -137,6 +139,7 @@ const txParts = (
   currencySymbol: string,
   settings: ISettings,
   onSelectTag?: (tag: string) => void,
+  updater?: LedgerModifier,
 ): TxParts => {
   const nonCommentLines = tx.value.expenselines.filter(
     (line): line is EnhancedExpenseLine => 'account' in line,
@@ -146,6 +149,7 @@ const txParts = (
     settings.accountNameSegments,
   );
   const tags = getVisibleTransactionTags(tx);
+  const link = getTransactionLink(tx);
   const kind = getTransactionKind(
     tx,
     settings.incomeAccountsPrefix,
@@ -170,6 +174,13 @@ const txParts = (
             onClick={onSelectTag ? () => onSelectTag(tag) : undefined}
           />
         ))}
+        {link ? (
+          <LinkPill
+            path={link}
+            missing={updater ? !updater.linkExists(link) : false}
+            onClick={updater ? () => updater.openLink(link) : undefined}
+          />
+        ) : null}
       </span>
     ),
     date: (
@@ -361,6 +372,7 @@ export const TransactionEntry: React.FC<{
     props.currencySymbol,
     props.settings,
     props.onSelectTag,
+    props.updater,
   );
 
   let body: JSX.Element;

@@ -12,6 +12,8 @@ const defaultSettings: ISettings = {
   holidayCountry: '',
 
   accountNameSegments: 0,
+
+  attachmentFolder: '',
 };
 
 export interface ISettings {
@@ -38,6 +40,13 @@ export interface ISettings {
    * 2 shows "Expenses:Housing:Rent" as "Housing:Rent". 0 shows the full name.
    */
   accountNameSegments: number;
+
+  /**
+   * attachmentFolder is the vault folder that files attached to transactions
+   * (e.g. photos of receipts) are saved to. An empty string means Obsidian's
+   * attachment folder plus `/receipts`.
+   */
+  attachmentFolder: string;
 }
 
 export const settingsWithDefaults = (

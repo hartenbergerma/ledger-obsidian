@@ -21,12 +21,14 @@ import {
   getMemoFromComment,
   getTotalAsNum,
   getTransactionKind,
+  getTransactionLink,
   getTransactionTags,
   isRecurringTag,
   recurringInstanceId,
   recurringTagFor,
 } from '../transaction-utils';
 import { CurrencyInputFormik } from './CurrencyInput';
+import { LinkFormValue, LinkSelect } from './Link';
 import {
   defaultRecurringValue,
   RecurringFormValue,
@@ -509,6 +511,9 @@ export interface Values {
    * true the form saves a recurring transaction instead of a one-off one.
    */
   recurring: RecurringFormValue;
+
+  /** link is the file (e.g. a receipt) linked to the transaction. */
+  link: LinkFormValue;
 }
 
 interface ValueErrors {
@@ -578,6 +583,11 @@ export const EditTransaction: React.FC<{
   const preservedRecurringTags = getTransactionTags(props.initialState).filter(
     isRecurringTag,
   );
+  // The file the transaction linked to when the form opened.
+  const oldLink =
+    props.operation === 'modify' && !recurringEdit
+      ? getTransactionLink(props.initialState)
+      : undefined;
   const [page, setPage] = React.useState(1);
 
   // Editing an existing transaction or schedule offers a Delete button (the
@@ -694,6 +704,13 @@ export const EditTransaction: React.FC<{
           adjustToWorkday: recurringSource.adjustToWorkday,
         }
       : defaultRecurringValue,
+    // A clone does not copy the original's linked file.
+    link: {
+      path:
+        props.operation === 'modify'
+          ? (getTransactionLink(effectiveInitial) ?? '')
+          : '',
+    },
     lines: isNew
       ? [
           {
@@ -772,7 +789,7 @@ export const EditTransaction: React.FC<{
 
           return errors;
         }}
-        onSubmit={(values) => {
+        onSubmit={async (values) => {
           if (values.lines.filter((line) => line.amount === '').length > 0) {
             // Fill missing values in the expense lines
             calcPlaceholderExpenseLineAmount(values).map((amount) => {
@@ -793,6 +810,25 @@ export const EditTransaction: React.FC<{
             const from = accountNames.last();
             localPayee = `${from} to ${to}`;
           }
+
+          // A file picked from the device is only written to the vault now, so
+          // cancelling the form never leaves an orphaned attachment behind.
+          const link = values.link.pendingFile
+            ? await props.updater.saveAttachment(
+                values.link.pendingFile,
+                values.date,
+                localPayee,
+              )
+            : values.link.path;
+
+          // Once saved, offer to trash the previously linked file if the link
+          // was removed or replaced (and nothing else links to it).
+          const done = (): void => {
+            props.close();
+            if (oldLink && oldLink !== link) {
+              props.updater.promptTrashUnusedLink(oldLink, props.initialState);
+            }
+          };
 
           const memo = getMemoFromComment(effectiveInitial.value.comment);
           const userTags = values.tag ? [values.tag] : [];
@@ -842,17 +878,18 @@ export const EditTransaction: React.FC<{
                 expenselines,
                 block: recurringEdit.block,
               };
-              props.updater.saveRecurring(rt).then(props.close);
+              props.updater.saveRecurring(rt).then(done);
               return;
             }
 
             // The in-place transaction keeps (or gains) the recurring marker tag
             // that links it to its schedule. The same string is written for both
             // remaining modify cases below.
-            const markerComment = formatComment(memo, [
-              ...userTags,
-              recurringTagFor(recurId),
-            ]);
+            const markerComment = formatComment(
+              memo,
+              [...userTags, recurringTagFor(recurId)],
+              link,
+            );
             const inPlaceTx: EnhancedTransaction = {
               ...props.initialState,
               value: {
@@ -888,11 +925,11 @@ export const EditTransaction: React.FC<{
                     txStr,
                     updatedSchedule,
                   )
-                  .then(props.close);
+                  .then(done);
               } else {
                 props.updater
                   .updateTransaction(props.initialState, txStr)
-                  .then(props.close);
+                  .then(done);
               }
               return;
             }
@@ -926,7 +963,7 @@ export const EditTransaction: React.FC<{
                   txStr,
                   scheduleToSave,
                 )
-                .then(props.close);
+                .then(done);
               return;
             }
 
@@ -942,17 +979,18 @@ export const EditTransaction: React.FC<{
               comment: formatComment(memo, userTags),
               expenselines,
             };
-            props.updater.createRecurring(rt, values.date).then(props.close);
+            props.updater.createRecurring(rt, values.date, link).then(done);
             return;
           }
 
           // Non-recurring save. Preserve any existing recurring marker tags so a
           // recurring instance edited without changing its recurrence keeps its
           // marker.
-          const comment = formatComment(memo, [
-            ...userTags,
-            ...preservedRecurringTags,
-          ]);
+          const comment = formatComment(
+            memo,
+            [...userTags, ...preservedRecurringTags],
+            link,
+          );
 
           // This tx is not fully valid because we are not specifying a valid block.
           // It's only complete enough that we can format it into a string.
@@ -980,12 +1018,12 @@ export const EditTransaction: React.FC<{
           switch (props.operation) {
             case 'new':
             case 'clone':
-              props.updater.appendLedger(txStr).then(props.close);
+              props.updater.appendLedger(txStr).then(done);
               break;
             case 'modify':
               props.updater
                 .updateTransaction(props.initialState, txStr)
-                .then(props.close);
+                .then(done);
               break;
           }
         }}
@@ -1114,6 +1152,22 @@ export const EditTransaction: React.FC<{
                             formik.setFieldValue('recurring', recurring)
                           }
                         />
+                        {/* A linked file belongs to one transaction, so it is
+                        not offered when editing a schedule directly. */}
+                        {!recurringEdit && (
+                          <LinkSelect
+                            app={props.updater.app}
+                            value={formik.values.link}
+                            onChange={(link) =>
+                              formik.setFieldValue('link', link)
+                            }
+                            pickVaultFile={() => props.updater.pickVaultFile()}
+                            openLink={(path) => props.updater.openLink(path)}
+                            linkExists={(path) =>
+                              props.updater.linkExists(path)
+                            }
+                          />
+                        )}
                       </div>
                     </>
                   )}

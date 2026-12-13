@@ -54,6 +54,24 @@ export class SettingsTab extends PluginSettingTab {
         };
       });
 
+    new Setting(containerEl)
+      .setName('Attachment folder')
+      .setDesc(
+        'Folder where pictures and files linked to transactions are saved. ' +
+          'Leave empty to use Obsidian\'s attachment folder + "/receipts".',
+      )
+      .addText((text) => {
+        text
+          .setValue(this.plugin.settings.attachmentFolder)
+          .setPlaceholder(this.plugin.attachmentFolder(true));
+        text.inputEl.onblur = (e: FocusEvent) => {
+          this.plugin.settings.attachmentFolder = (
+            e.target as HTMLInputElement
+          ).value.trim();
+          this.plugin.saveSettings();
+        };
+      });
+
     containerEl.createEl('h3', 'Transaction Account Prefixes');
 
     containerEl.createEl('p', {
