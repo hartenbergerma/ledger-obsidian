@@ -10,6 +10,8 @@ const defaultSettings: ISettings = {
   liabilityAccountsPrefix: 'Liabilities',
 
   holidayCountry: '',
+
+  accountNameSegments: 0,
 };
 
 export interface ISettings {
@@ -29,6 +31,13 @@ export interface ISettings {
    * means only weekends are treated as non-working days.
    */
   holidayCountry: string;
+
+  /**
+   * accountNameSegments is how many trailing segments of an account name
+   * (the parts between colons) the transaction and recurring lists show, e.g.
+   * 2 shows "Expenses:Housing:Rent" as "Housing:Rent". 0 shows the full name.
+   */
+  accountNameSegments: number;
 }
 
 export const settingsWithDefaults = (

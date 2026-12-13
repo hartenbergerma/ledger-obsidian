@@ -18,6 +18,7 @@ import {
   makeAccountTree,
   Node,
   sanitizeTag,
+  shortenAccountName,
   sortAccountTree,
   sortTransactionsForDisplay,
 } from '../src/transaction-utils';
@@ -809,5 +810,23 @@ describe('tags', () => {
         filterTransactions(txCache.transactions, filterByTag('missing')),
       ).toEqual([]);
     });
+  });
+});
+
+describe('shortenAccountName()', () => {
+  test('0 keeps the full name', () => {
+    expect(shortenAccountName('Ausgaben:Wohnen:Miete', 0)).toEqual(
+      'Ausgaben:Wohnen:Miete',
+    );
+  });
+  test('keeps the last segments', () => {
+    expect(shortenAccountName('Ausgaben:Wohnen:Miete', 2)).toEqual(
+      'Wohnen:Miete',
+    );
+    expect(shortenAccountName('Ausgaben:Wohnen:Miete', 1)).toEqual('Miete');
+  });
+  test('more segments than the name has keeps the full name', () => {
+    expect(shortenAccountName('Assets:Checking', 3)).toEqual('Assets:Checking');
+    expect(shortenAccountName('Checking', 1)).toEqual('Checking');
   });
 });

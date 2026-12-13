@@ -26,7 +26,7 @@ export class SettingsTab extends PluginSettingTab {
           this.plugin.settings.currencySymbol = (
             e.target as HTMLInputElement
           ).value;
-          this.plugin.saveData(this.plugin.settings);
+          this.plugin.saveSettings();
         };
       });
 
@@ -49,8 +49,7 @@ export class SettingsTab extends PluginSettingTab {
           // Any extension is allowed; only require a non-empty path.
           if (newValue !== '') {
             this.plugin.settings.ledgerFile = newValue;
-            this.plugin.saveData(this.plugin.settings);
-            this.plugin.refreshLedgerFile();
+            this.plugin.saveSettings();
           }
         };
       });
@@ -80,7 +79,7 @@ export class SettingsTab extends PluginSettingTab {
           this.plugin.settings.assetAccountsPrefix = (
             e.target as HTMLInputElement
           ).value;
-          this.plugin.saveData(this.plugin.settings);
+          this.plugin.saveSettings();
         };
       });
 
@@ -95,7 +94,7 @@ export class SettingsTab extends PluginSettingTab {
           this.plugin.settings.expenseAccountsPrefix = (
             e.target as HTMLInputElement
           ).value;
-          this.plugin.saveData(this.plugin.settings);
+          this.plugin.saveSettings();
         };
       });
 
@@ -110,7 +109,7 @@ export class SettingsTab extends PluginSettingTab {
           this.plugin.settings.incomeAccountsPrefix = (
             e.target as HTMLInputElement
           ).value;
-          this.plugin.saveData(this.plugin.settings);
+          this.plugin.saveSettings();
         };
       });
 
@@ -125,8 +124,28 @@ export class SettingsTab extends PluginSettingTab {
           this.plugin.settings.liabilityAccountsPrefix = (
             e.target as HTMLInputElement
           ).value;
-          this.plugin.saveData(this.plugin.settings);
+          this.plugin.saveSettings();
         };
+      });
+
+    new Setting(containerEl)
+      .setName('Account Name Segments')
+      .setDesc(
+        'How much of each account name the transaction and recurring lists ' +
+          'show, counted in segments (the parts between colons) from the ' +
+          'end. e.g. for "Expenses:Housing:Rent", 2 segments show ' +
+          '"Housing:Rent" and 1 segment shows "Rent".',
+      )
+      .addDropdown((dropdown) => {
+        dropdown.addOption('0', 'Full name');
+        dropdown.addOption('3', 'Last 3 segments');
+        dropdown.addOption('2', 'Last 2 segments');
+        dropdown.addOption('1', 'Last segment');
+        dropdown.setValue(String(this.plugin.settings.accountNameSegments));
+        dropdown.onChange((value) => {
+          this.plugin.settings.accountNameSegments = parseInt(value, 10);
+          this.plugin.saveSettings();
+        });
       });
 
     containerEl.createEl('h3', { text: 'Recurring Transactions' });
@@ -145,7 +164,7 @@ export class SettingsTab extends PluginSettingTab {
         dropdown.setValue(this.plugin.settings.holidayCountry);
         dropdown.onChange((value) => {
           this.plugin.settings.holidayCountry = value;
-          this.plugin.saveData(this.plugin.settings);
+          this.plugin.saveSettings();
         });
       });
 

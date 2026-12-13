@@ -1,5 +1,5 @@
 import type { EnhancedExpenseLine } from '../parser';
-import { TransactionKind } from '../transaction-utils';
+import { shortenAccountName, TransactionKind } from '../transaction-utils';
 import React from 'react';
 
 /**
@@ -185,29 +185,35 @@ export const compactChoice = (
 };
 
 /**
- * accountWithMemo labels a posting by its account, followed by the posting's
- * memo in parentheses when it has one.
+ * accountWithMemo labels a posting by its account (shortened to its last
+ * `segments` segments, 0 for the full name), followed by the posting's memo in
+ * parentheses when it has one.
  */
-export const accountWithMemo = (line: EnhancedExpenseLine): string => {
+export const accountWithMemo = (
+  line: EnhancedExpenseLine,
+  segments: number,
+): string => {
+  const account = shortenAccountName(line.account, segments);
   const memo = line.comment?.trim();
-  return memo ? `${line.account} (${memo})` : line.account;
+  return memo ? `${account} (${memo})` : account;
 };
 
 /**
  * fromToLabels returns the "from" and "to" labels of a transaction's
- * postings: the last posting is "from", the others are "to". With more than
+ * postings (account names shortened as in accountWithMemo): the last posting is "from", the others are "to". With more than
  * two postings "to" reads "Multiple", followed by those postings' memos (if
  * any) in parentheses, separated by "; ".
  */
 export const fromToLabels = (
   lines: EnhancedExpenseLine[],
+  segments: number,
 ): { from: string; to: string } => {
   if (lines.length === 0) {
     return { from: '', to: '' };
   }
-  const from = accountWithMemo(lines[lines.length - 1]);
+  const from = accountWithMemo(lines[lines.length - 1], segments);
   if (lines.length === 2) {
-    return { from, to: accountWithMemo(lines[0]) };
+    return { from, to: accountWithMemo(lines[0], segments) };
   }
   const memos = lines
     .slice(0, -1)

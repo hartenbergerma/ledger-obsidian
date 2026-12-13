@@ -247,6 +247,17 @@ export default class LedgerPlugin extends Plugin {
   };
 
   /**
+   * saveSettings persists the settings and force-updates every open ledger
+   * view. The ledger file is reparsed rather than the views merely redrawn,
+   * because some settings (e.g. the account prefixes) change how it is read;
+   * the new transaction cache then redraws each subscribed dashboard.
+   */
+  public readonly saveSettings = async (): Promise<void> => {
+    await this.saveData(this.settings);
+    this.refreshLedgerFile();
+  };
+
+  /**
    * registerTxCacheSubscriptions takes a function which will be called any time
    * the transaction cache is updated. The cache will automatically be updated
    * whenever the ledger file is modified.

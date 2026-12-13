@@ -148,6 +148,21 @@ export const sortTransactionsForDisplay = (
     })
     .map(({ tx }) => tx);
 
+/**
+ * shortenAccountName keeps only the last `segments` colon-separated segments
+ * of an account name, e.g. ("Expenses:Housing:Rent", 2) → "Housing:Rent".
+ * 0 (or more segments than the name has) keeps the full name.
+ */
+export const shortenAccountName = (
+  account: string,
+  segments: number,
+): string => {
+  if (segments <= 0) {
+    return account;
+  }
+  return account.split(':').slice(-segments).join(':');
+};
+
 export type TransactionKind = 'income' | 'expense' | 'transfer';
 
 /**

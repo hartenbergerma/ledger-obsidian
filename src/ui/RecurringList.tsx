@@ -43,11 +43,12 @@ const summarize = (rt: RecurringTransaction): string =>
  */
 const accountsFor = (
   rt: RecurringTransaction,
+  segments: number,
 ): { from: string; to: string } => {
   const accountLines = rt.expenselines.filter(
     (line): line is EnhancedExpenseLine => 'account' in line,
   );
-  return fromToLabels(accountLines);
+  return fromToLabels(accountLines, segments);
 };
 
 const RecurringStyles = styled.div`
@@ -87,6 +88,39 @@ const RecurringStyles = styled.div`
      the schedule column is as wide as the longest schedule. */
   &.ledger-card-layout-wide .ledger-card-row > .ledger-recurring-schedule {
     width: var(--ledger-card-schedule-w, auto);
+  }
+
+  /* The schedule matters most for a recurring transaction, so it reads a
+     little stronger than the muted "from ➜ to", in every layout. That
+     difference in style also separates the two where they share a line. */
+  .ledger-recurring-schedule,
+  .ledger-recurring-details-schedule {
+    color: var(--text-normal);
+    font-weight: 500;
+  }
+
+  .ledger-schedule-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+
+  /* Sized in em so the arrows match the schedule text. */
+  .ledger-schedule-label .ledger-recurring-icon {
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    margin: 0;
+    fill: none;
+    stroke: currentColor;
+  }
+
+  /* Medium: the schedule part of the details line is as wide as the longest
+     schedule, so "from ➜ to" after it lines up across cards. */
+  &.ledger-card-layout-medium .ledger-recurring-details-schedule {
+    flex-shrink: 0;
+    width: var(--ledger-card-schedule-w, auto);
+    margin-right: ${CARD_GAP}px;
   }
 
   &.ledger-card-layout-wide .ledger-card-row > .ledger-card-accounts {
@@ -129,6 +163,10 @@ const RecurringStyles = styled.div`
  * columns (next date, payee, schedule, "from ➜ to", amount) stay aligned
  * across all cards.
  */
+// Generous upper bound (px) of the space between the schedule and "from ➜ to"
+// on the medium layout's details line: its margin plus the 0.3em column gap.
+const DETAILS_SEPARATOR = CARD_GAP + 6;
+
 const chooseRecurringLayout: CardLayoutChooser = (
   w,
   fits,
@@ -138,7 +176,6 @@ const chooseRecurringLayout: CardLayoutChooser = (
     payee = 0,
     schedule = 0,
     accounts = 0,
-    details = 0,
     total = 0,
     actions = 0,
   } = w;
@@ -147,10 +184,13 @@ const chooseRecurringLayout: CardLayoutChooser = (
   ) {
     return { layout: 'wide', widths: { date, payee, schedule, total } };
   }
-  // Medium: the left block is as wide as the longer of its two lines.
+  // Medium: the left block is as wide as the longer of its two lines. The
+  // details line is the widest schedule (every card's schedule part gets that
+  // width), the space after it and the widest "from ➜ to".
+  const details = schedule + DETAILS_SEPARATOR + accounts;
   const left = Math.max(date + CARD_GAP + payee, details);
   if (fits(left + total + actions + 2 * CARD_GAP)) {
-    return { layout: 'medium', widths: { date, total } };
+    return { layout: 'medium', widths: { date, schedule, total } };
   }
   // Tall: like medium, with the schedule and "from ➜ to" on separate lines.
   const tallLeft = Math.max(date + CARD_GAP + payee, schedule, accounts);
@@ -230,7 +270,7 @@ const useRecurringRows = (
     const country = settings.holidayCountry;
     return txCache.recurringTransactions
       .map((rt): RecurringRow => {
-        const { from, to } = accountsFor(rt);
+        const { from, to } = accountsFor(rt, settings.accountNameSegments);
         const dueDate = effectiveDueDate(rt, country);
         const tx = materializeTransaction(rt, dueDate);
         const kind = getTransactionKind(
@@ -259,6 +299,7 @@ const useRecurringRows = (
     settings.currencySymbol,
     settings.incomeAccountsPrefix,
     settings.expenseAccountsPrefix,
+    settings.accountNameSegments,
   ]);
 
 /**
@@ -278,6 +319,19 @@ const RecurringActions: React.FC<{
     >
       Add/Skip
     </button>
+  </span>
+);
+
+/**
+ * ScheduleLabel is the schedule summary led by the recurring arrows, drawn
+ * plainly (no pill) at the size of the surrounding text.
+ */
+const ScheduleLabel: React.FC<{ summary: string }> = ({
+  summary,
+}): JSX.Element => (
+  <span className="ledger-schedule-label">
+    <RecurringIcon padding={1} />
+    {summary}
   </span>
 );
 
@@ -312,7 +366,7 @@ const recurringParts = (row: RecurringRow): RecurringParts => ({
       className="ledger-card-text ledger-recurring-schedule"
       data-measure="schedule"
     >
-      {row.summary}
+      <ScheduleLabel summary={row.summary} />
     </span>
   ),
   accounts: (inline: boolean) => (
@@ -328,11 +382,10 @@ const recurringParts = (row: RecurringRow): RecurringParts => ({
   ),
   // Medium: the schedule and the accounts share the line below the payee.
   details: (
-    <span
-      className="ledger-card-text ledger-card-accounts is-inline"
-      data-measure="details"
-    >
-      <span>{row.summary} ·</span>
+    <span className="ledger-card-text ledger-card-accounts is-inline">
+      <span className="ledger-recurring-details-schedule">
+        <ScheduleLabel summary={row.summary} />
+      </span>
       <span>{row.from} ➜</span>
       <span>{row.to}</span>
     </span>

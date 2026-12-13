@@ -141,7 +141,10 @@ const txParts = (
   const nonCommentLines = tx.value.expenselines.filter(
     (line): line is EnhancedExpenseLine => 'account' in line,
   );
-  const { from, to } = fromToLabels(nonCommentLines);
+  const { from, to } = fromToLabels(
+    nonCommentLines,
+    settings.accountNameSegments,
+  );
   const tags = getVisibleTransactionTags(tx);
   const kind = getTransactionKind(
     tx,
