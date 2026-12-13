@@ -21,6 +21,7 @@ import { ParseErrors } from './ParseErrors';
 import { RecurringList } from './RecurringList';
 import { FlexContainer, FlexMainContent, FlexShrink } from './SharedStyles';
 import { TransactionList } from './TransactionList';
+import { TransactionToolbar } from './TransactionToolbar';
 import { Step, Steps } from 'intro.js-react';
 import { Moment } from 'moment';
 import { Platform } from 'obsidian';
@@ -250,6 +251,15 @@ const MobileDashboard: React.FC<{
         />
       )}
 
+      {/* Search and add sit above both lists: the search filters the
+          recurring schedules too. */}
+      <TransactionToolbar
+        allTags={props.txCache.tags}
+        search={search}
+        onSearchChange={setSearch}
+        onToggleToken={toggleToken}
+        onAdd={() => props.updater.openExpenseModal('new')}
+      />
       <h2>Transactions</h2>
       <TransactionList
         currencySymbol={props.settings.currencySymbol}
@@ -260,7 +270,6 @@ const MobileDashboard: React.FC<{
         selectedAccounts={selectedAccounts}
         search={search}
         onSearchChange={setSearch}
-        onToggleToken={toggleToken}
         startDate={startDate}
         endDate={endDate}
         segment={selectedSegment}
@@ -369,6 +378,15 @@ const DesktopDashboard: React.FC<{
               setSelectedSegment={setSelectedSegment}
             />
           )}
+          {/* Search and add sit above both lists: the search filters the
+              recurring schedules too. */}
+          <TransactionToolbar
+            allTags={props.txCache.tags}
+            search={search}
+            onSearchChange={setSearch}
+            onToggleToken={toggleToken}
+            onAdd={() => props.updater.openExpenseModal('new')}
+          />
           <h2>Transactions</h2>
           <TransactionList
             currencySymbol={props.settings.currencySymbol}
@@ -380,7 +398,6 @@ const DesktopDashboard: React.FC<{
             selectedAccounts={selectedAccounts}
             search={search}
             onSearchChange={setSearch}
-            onToggleToken={toggleToken}
             startDate={startDate}
             endDate={endDate}
             segment={selectedSegment}

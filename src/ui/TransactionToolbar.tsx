@@ -268,8 +268,8 @@ const AddButton: React.FC<{ onClick: () => void }> = ({
 };
 
 /**
- * TransactionToolbar renders the controls above a transaction list: a round
- * search/filter button on the left and a round "Add to Ledger" button on the
+ * TransactionToolbar renders the controls above the transaction and recurring
+ * lists: a round search/filter button on the left and a round "Add to Ledger" button on the
  * right. The search bar and the tag filter open when the button is pressed or
  * whenever the search holds something (e.g. after clicking a tag pill on a
  * card). The search is the only filter: clicking a filter pill adds or

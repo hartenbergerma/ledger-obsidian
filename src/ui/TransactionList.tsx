@@ -41,7 +41,6 @@ import { ChartSegment } from './chartInteraction';
 import { LinkPill } from './Link';
 import { RecurringPill } from './Recurring';
 import { TagPill } from './Tag';
-import { TransactionToolbar } from './TransactionToolbar';
 import { Moment } from 'moment';
 import React from 'react';
 import styled from 'styled-components';
@@ -207,12 +206,11 @@ export const TransactionList: React.FC<{
   txCache: TransactionCache;
   updater: LedgerModifier;
   selectedAccounts: string[];
-  // The search text, the only filter besides accounts and dates. Tag and
-  // filter pills toggle their tokens via onToggleToken; the pills on the
-  // cards only ever add theirs.
+  // The search text, the only filter besides accounts and dates. The search
+  // bar itself sits above the list in the dashboard; the pills on the cards
+  // only ever add their tokens.
   search: string;
   onSearchChange: (value: string) => void;
-  onToggleToken: (token: string) => void;
   startDate: Moment;
   endDate: Moment;
   settings: ISettings;
@@ -281,21 +279,10 @@ export const TransactionList: React.FC<{
       <SegmentBanner segment={props.segment} onClear={props.onClearSegment} />
     ) : null;
 
-  const toolbar = (
-    <TransactionToolbar
-      allTags={props.txCache.tags}
-      search={props.search}
-      onSearchChange={props.onSearchChange}
-      onToggleToken={props.onToggleToken}
-      onAdd={() => props.updater.openExpenseModal('new')}
-    />
-  );
-
   if (transactions.length === 0) {
     return (
       <TxListStyle ref={rootRef}>
         {banner}
-        {toolbar}
         <p>
           {props.search.trim() !== ''
             ? 'No transactions match the search.'
@@ -308,7 +295,6 @@ export const TransactionList: React.FC<{
   return (
     <TxListStyle ref={rootRef} {...cardListProps(choice)}>
       {banner}
-      {toolbar}
       {visible.map((tx) => (
         <TransactionEntry
           key={txKey(tx)}
