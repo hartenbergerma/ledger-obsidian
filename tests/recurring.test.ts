@@ -1,4 +1,4 @@
-import { EnhancedExpenseLine, parse } from '../src/parser';
+import { EnhancedExpenseLine, EnhancedTransaction, parse } from '../src/parser';
 import {
   advanceSchedule,
   averageMonthlyRecurringTotals,
@@ -10,10 +10,14 @@ import {
   isDue,
   isRecurringBlock,
   isRecurringInstance,
+  lastInstanceDate,
   materializeTransaction,
   monthlyOccurrenceRate,
   nextNominalDate,
+  previousOccurrenceBefore,
   RecurringTransaction,
+  rescheduleNextDate,
+  SchedulePattern,
   schedulePatternChanged,
 } from '../src/recurring';
 import { settingsWithDefaults } from '../src/settings';
@@ -192,27 +196,145 @@ describe('schedule math', () => {
     ).toBe(true);
   });
 
-  test('editing a monthly schedule recomputes the next date onto the new anchor', () => {
-    // Mirrors how the edit form recomputes the next date when the schedule (but
-    // not the date field) is changed: the next occurrence snaps to the new
-    // day-of-month on or after the previous next date.
-    expect(
-      firstOccurrenceOnOrAfter(monthlyRent.nextDate, {
-        intervalCount: 1,
-        unit: 'month',
-        dayOfMonth: 20,
-      }),
-    ).toBe('2026-07-20');
-    // Moving to an earlier day-of-month rolls to the following month.
-    expect(
-      firstOccurrenceOnOrAfter(monthlyRent.nextDate, {
-        intervalCount: 1,
-        unit: 'month',
-        dayOfMonth: 10,
-      }),
-    ).toBe('2026-08-10');
+  test('previousOccurrenceBefore for monthly and weekly', () => {
+    const dom = (d: number): SchedulePattern => ({
+      intervalCount: 1,
+      unit: 'month',
+      dayOfMonth: d,
+    });
+    expect(previousOccurrenceBefore('2026-07-15', dom(10))).toBe('2026-07-10');
+    expect(previousOccurrenceBefore('2026-07-15', dom(15))).toBe('2026-06-15');
+    expect(previousOccurrenceBefore('2026-07-15', dom(20))).toBe('2026-06-20');
+    // The day is clamped to the length of the previous month.
+    expect(previousOccurrenceBefore('2026-03-15', dom(31))).toBe('2026-02-28');
+    // 2026-06-16 is a Tuesday.
+    const week = (wd: number): SchedulePattern => ({
+      intervalCount: 1,
+      unit: 'week',
+      weekday: wd,
+    });
+    expect(previousOccurrenceBefore('2026-06-16', week(1))).toBe('2026-06-15');
+    expect(previousOccurrenceBefore('2026-06-16', week(2))).toBe('2026-06-09');
+  });
+});
+
+describe('rescheduleNextDate', () => {
+  const dom = (d: number): SchedulePattern => ({
+    intervalCount: 1,
+    unit: 'month',
+    dayOfMonth: d,
   });
 
+  test('switching the day back and forth returns to the original date', () => {
+    // Last booked 2026-12-01, next due 2027-01-01, today 2026-12-13.
+    const opts = { todayISO: '2026-12-13', lastInstanceISO: '2026-12-01' };
+    const onSecond = rescheduleNextDate('2027-01-01', dom(2), opts);
+    expect(onSecond).toBe('2027-01-02');
+    expect(rescheduleNextDate(onSecond, dom(1), opts)).toBe('2027-01-01');
+  });
+
+  test('moves to the nearest occurrence, earlier or later', () => {
+    const opts = { todayISO: '2026-07-01' };
+    expect(rescheduleNextDate('2026-07-15', dom(10), opts)).toBe('2026-07-10');
+    expect(rescheduleNextDate('2026-07-15', dom(20), opts)).toBe('2026-07-20');
+  });
+
+  test('works without any booked transaction', () => {
+    // Created on 2026-12-13 with the first occurrence on 2027-01-01.
+    const opts = { todayISO: '2026-12-13' };
+    expect(rescheduleNextDate('2027-01-01', dom(20), opts)).toBe('2026-12-20');
+    expect(rescheduleNextDate('2027-01-01', dom(10), opts)).toBe('2027-01-10');
+  });
+
+  test('never moves an upcoming occurrence into the past', () => {
+    // The nearest 10th (07-10) has already passed, so the next one is used.
+    const opts = { todayISO: '2026-07-13' };
+    expect(rescheduleNextDate('2026-07-15', dom(10), opts)).toBe('2026-08-10');
+  });
+
+  test('an overdue occurrence may stay overdue', () => {
+    // Due 2026-12-01 but not booked yet; today is 2026-12-13.
+    const opts = { todayISO: '2026-12-13', lastInstanceISO: '2026-11-01' };
+    expect(rescheduleNextDate('2026-12-01', dom(2), opts)).toBe('2026-12-02');
+  });
+
+  test('stays after the last booked transaction', () => {
+    // An occurrence was already booked on 07-12, so 07-10 is not offered.
+    const opts = { todayISO: '2026-07-01', lastInstanceISO: '2026-07-12' };
+    expect(rescheduleNextDate('2026-07-15', dom(10), opts)).toBe('2026-08-10');
+  });
+
+  test('keeps a skipped occurrence skipped', () => {
+    // January was skipped, so the next date is already 2027-02-01.
+    const opts = { todayISO: '2026-12-13', lastInstanceISO: '2026-12-01' };
+    expect(rescheduleNextDate('2027-02-01', dom(2), opts)).toBe('2027-02-02');
+  });
+
+  test('clamps the day to the month length', () => {
+    const opts = { todayISO: '2026-02-01' };
+    expect(rescheduleNextDate('2026-02-27', dom(31), opts)).toBe('2026-02-28');
+  });
+
+  test('weekly schedules move to the nearest weekday', () => {
+    const week = (wd: number): SchedulePattern => ({
+      intervalCount: 1,
+      unit: 'week',
+      weekday: wd,
+    });
+    const opts = { todayISO: '2026-06-01' };
+    // 2026-06-15 is a Monday.
+    expect(rescheduleNextDate('2026-06-15', week(0), opts)).toBe('2026-06-14');
+    expect(rescheduleNextDate('2026-06-15', week(2), opts)).toBe('2026-06-16');
+    expect(rescheduleNextDate('2026-06-15', week(5), opts)).toBe('2026-06-12');
+  });
+
+  test('an unchanged anchor keeps the date', () => {
+    const opts = { todayISO: '2026-07-01', lastInstanceISO: '2026-06-15' };
+    expect(rescheduleNextDate('2026-07-15', dom(15), opts)).toBe('2026-07-15');
+    expect(
+      rescheduleNextDate(
+        '2026-07-15',
+        { intervalCount: 2, unit: 'month', dayOfMonth: 15 },
+        opts,
+      ),
+    ).toBe('2026-07-15');
+  });
+});
+
+describe('lastInstanceDate', () => {
+  const at = (
+    date: string,
+    firstLine: number,
+    id = monthlyRent.id,
+  ): EnhancedTransaction => {
+    const tx = materializeTransaction({ ...monthlyRent, id }, date);
+    return { ...tx, block: { ...tx.block, firstLine } };
+  };
+
+  test('returns the latest booked date of the schedule', () => {
+    const txs = [
+      at('2026-05-15', 1),
+      at('2026/06/15', 5),
+      at('2026-09-01', 9, 'other'),
+    ];
+    expect(lastInstanceDate(txs, monthlyRent.id)).toBe('2026-06-15');
+    expect(lastInstanceDate(txs, 'missing')).toBeUndefined();
+  });
+
+  test('skips the excluded transaction', () => {
+    const txs = [at('2026-05-15', 1), at('2026-06-15', 5)];
+    expect(lastInstanceDate(txs, monthlyRent.id, txs[1])).toBe('2026-05-15');
+    // Also matched by its position in the file when it is a copy.
+    expect(
+      lastInstanceDate(txs, monthlyRent.id, {
+        ...txs[1],
+        block: { ...txs[1].block },
+      }),
+    ).toBe('2026-05-15');
+  });
+});
+
+describe('schedule math (continued)', () => {
   test('advanceSchedule returns a copy with the next date', () => {
     const advanced = advanceSchedule(monthlyRent);
     expect(advanced.nextDate).toBe('2026-08-15');

@@ -1,6 +1,6 @@
-import { roundCents } from './generic-utils';
 import grammar from '../grammar/ledger';
 import { Error as LedgerError } from './error';
+import { roundCents } from './generic-utils';
 import { nextWorkday } from './holidays';
 import type {
   Commentline,
@@ -16,8 +16,10 @@ import {
   getMemoFromComment,
   getTagsFromComment,
   getTotalAsNum,
+  recurringInstanceId as instanceScheduleId,
   recurringTagFor,
 } from './transaction-utils';
+import type { Moment } from 'moment';
 import { Grammar, Parser } from 'nearley';
 
 /**
@@ -180,6 +182,99 @@ export const firstOccurrenceOnOrAfter = (
     .date(Math.min(period.dayOfMonth ?? 1, m.daysInMonth()))
     .format('YYYY-MM-DD');
 };
+
+/**
+ * previousOccurrenceBefore returns the last nominal occurrence date
+ * (YYYY-MM-DD) of the schedule that is strictly before the provided date.
+ */
+export const previousOccurrenceBefore = (
+  iso: string,
+  period: SchedulePattern,
+): string => {
+  const m = window.moment(iso, 'YYYY-MM-DD');
+  if (period.unit === 'week') {
+    const back = (m.day() - (period.weekday ?? 1) + 7) % 7 || 7;
+    return m.subtract(back, 'days').format('YYYY-MM-DD');
+  }
+  const anchorIn = (month: Moment): string =>
+    month
+      .date(Math.min(period.dayOfMonth ?? 1, month.daysInMonth()))
+      .format('YYYY-MM-DD');
+  const sameMonth = anchorIn(m.clone());
+  return sameMonth < iso
+    ? sameMonth
+    : anchorIn(m.clone().date(1).subtract(1, 'month'));
+};
+
+const daysBetween = (a: string, b: string): number =>
+  Math.abs(
+    window.moment(a, 'YYYY-MM-DD').diff(window.moment(b, 'YYYY-MM-DD'), 'days'),
+  );
+
+/**
+ * rescheduleNextDate returns the next date of a schedule whose pattern was just
+ * changed (a different day of the month, weekday, unit or interval).
+ *
+ * The next occurrence moves to the date on the new pattern that is closest to
+ * the current next date `refISO` (ties go to the later date), so switching the
+ * pattern back and forth never drifts a whole cycle. It is kept after:
+ *
+ *  - the last transaction already booked from this schedule (`lastInstanceISO`),
+ *    so that occurrence is not offered again, and
+ *  - today, unless the current next date is itself already in the past — an
+ *    upcoming occurrence is never moved into the past, while an overdue one may
+ *    stay overdue.
+ */
+export const rescheduleNextDate = (
+  refISO: string,
+  period: SchedulePattern,
+  options: { todayISO: string; lastInstanceISO?: string },
+): string => {
+  let lowerBound = refISO < options.todayISO ? refISO : options.todayISO;
+  if (options.lastInstanceISO) {
+    const dayAfter = window
+      .moment(options.lastInstanceISO, 'YYYY-MM-DD')
+      .add(1, 'day')
+      .format('YYYY-MM-DD');
+    if (dayAfter > lowerBound) {
+      lowerBound = dayAfter;
+    }
+  }
+  const candidates = [
+    firstOccurrenceOnOrAfter(refISO, period),
+    previousOccurrenceBefore(refISO, period),
+  ].filter((c) => c >= lowerBound);
+  if (candidates.length === 0) {
+    return firstOccurrenceOnOrAfter(lowerBound, period);
+  }
+  // The later candidate comes first, so it wins a tie.
+  return candidates.reduce((best, c) =>
+    daysBetween(c, refISO) < daysBetween(best, refISO) ? c : best,
+  );
+};
+
+/**
+ * lastInstanceDate returns the date (YYYY-MM-DD) of the latest transaction
+ * booked from the schedule with the provided id, or undefined when there is
+ * none. `exclude` skips one transaction, e.g. the one currently being edited.
+ */
+export const lastInstanceDate = (
+  transactions: EnhancedTransaction[],
+  scheduleId: string,
+  exclude?: EnhancedTransaction,
+): string | undefined =>
+  transactions.reduce<string | undefined>((latest, tx) => {
+    const excluded =
+      tx === exclude ||
+      (exclude !== undefined &&
+        exclude.block.firstLine >= 0 &&
+        tx.block.firstLine === exclude.block.firstLine);
+    if (excluded || instanceScheduleId(tx) !== scheduleId) {
+      return latest;
+    }
+    const date = window.moment(tx.value.date).format('YYYY-MM-DD');
+    return !latest || date > latest ? date : latest;
+  }, undefined);
 
 /**
  * isOnAnchor returns true when the schedule's current nextDate falls on its
@@ -451,9 +546,7 @@ const parseMetadata = (raw: string): ParsedMetadata => {
   const workday = /(?:^|\s)workday:yes/.test(machine);
   const intervalRaw = /(?:^|\s)int:(\d+)/.exec(machine)?.[1];
   const unit = /(?:^|\s)unit:(week|month)/.exec(machine)?.[1] as
-    | 'week'
-    | 'month'
-    | undefined;
+    'week' | 'month' | undefined;
   const dowRaw = /(?:^|\s)dow:(\d+)/.exec(machine)?.[1];
   const domRaw = /(?:^|\s)dom:(\d+)/.exec(machine)?.[1];
   return {

@@ -17,9 +17,11 @@ import {
 } from '../parser';
 import {
   firstOccurrenceOnOrAfter,
+  lastInstanceDate,
   makeRecurId,
   nextNominalDate,
   RecurringTransaction,
+  rescheduleNextDate,
   SchedulePattern,
   schedulePatternChanged,
 } from '../recurring';
@@ -823,13 +825,21 @@ export const EditTransaction: React.FC<{
               ? schedulePatternChanged(recurringSource, period)
               : true;
 
+            const todayISO = window.moment().format('YYYY-MM-DD');
+
             // --- Editing a schedule directly from the recurring table. ---
-            // Changing the schedule itself moves the next occurrence onto the new
-            // anchor; editing only the date field keeps it as an explicit one-off
-            // override.
+            // Changing the schedule itself moves the next occurrence onto the
+            // nearest date of the new pattern (see rescheduleNextDate); editing
+            // only the date field keeps it as an explicit one-off override.
             if (recurringEdit) {
               const nextDate = patternChanged
-                ? firstOccurrenceOnOrAfter(values.date, period)
+                ? rescheduleNextDate(values.date, period, {
+                    todayISO,
+                    lastInstanceISO: lastInstanceDate(
+                      props.txCache.transactions,
+                      recurId,
+                    ),
+                  })
                 : values.date;
               const rt: RecurringTransaction = {
                 id: recurId,
@@ -874,13 +884,25 @@ export const EditTransaction: React.FC<{
             // or memo.
             if (props.operation === 'modify' && linkedRecurring) {
               if (patternChanged) {
+                // The instance being edited counts with its new date, since
+                // it is saved together with the schedule.
+                const otherInstances = lastInstanceDate(
+                  props.txCache.transactions,
+                  recurId,
+                  props.initialState,
+                );
+                const lastInstanceISO =
+                  otherInstances && otherInstances > values.date
+                    ? otherInstances
+                    : values.date;
                 const updatedSchedule: RecurringTransaction = {
                   ...linkedRecurring,
                   ...period,
                   adjustToWorkday: values.recurring.adjustToWorkday,
-                  nextDate: firstOccurrenceOnOrAfter(
+                  nextDate: rescheduleNextDate(
                     linkedRecurring.nextDate,
                     period,
+                    { todayISO, lastInstanceISO },
                   ),
                 };
                 props.updater
