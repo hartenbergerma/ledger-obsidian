@@ -13,5 +13,10 @@ module.exports = {
     '/node_modules/(?!(date-holidays|date-holidays-parser|date-chinese|date-easter|astronomia)/)',
   ],
   moduleFileExtensions: ['js', 'ts'],
+  // The obsidian package has only types; the app provides the module at
+  // runtime. Tests get a small stand-in instead.
+  moduleNameMapper: {
+    '^obsidian$': '<rootDir>/tests/mocks/obsidian.ts',
+  },
   modulePathIgnorePatterns: ['yarn-cache'],
 };

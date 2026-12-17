@@ -760,7 +760,9 @@ describe('filterTransactions', () => {
 });
 
 describe('getAccountsForPayee()', () => {
-  const kindOf = (kind: 'expense' | 'income' | 'transfer') => ({
+  const kindOf = (
+    kind: 'expense' | 'income' | 'transfer',
+  ): NonNullable<Parameters<typeof getAccountsForPayee>[2]> => ({
     kind,
     incomePrefix: 'Income',
     expensePrefix: 'Expenses',

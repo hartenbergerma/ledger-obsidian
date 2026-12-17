@@ -149,36 +149,6 @@ export class LedgerModifier {
   }
 
   /**
-   * replaceBlocks replaces several blocks in a single read/modify so that the
-   * stored line indices all refer to the same snapshot of the file. The edits
-   * are applied from the bottom of the file upward so that replacing one block
-   * does not shift the line numbers of the blocks above it.
-   */
-  private async replaceBlocks(
-    edits: { block: FileBlock; text: string }[],
-  ): Promise<void> {
-    const vault = this.plugin.app.vault;
-    let lines = (await vault.read(this.ledgerFile)).split('\n');
-    const ordered = [...edits].sort(
-      (a, b) => b.block.firstLine - a.block.firstLine,
-    );
-    ordered.forEach(({ block, text }) => {
-      const insert = text.split('\n');
-      // formatTransaction prefixes a leading newline (used as a separator when
-      // splicing strings); drop the resulting empty first line here.
-      if (insert[0] === '') {
-        insert.shift();
-      }
-      lines = [
-        ...lines.slice(0, block.firstLine),
-        ...insert,
-        ...lines.slice(block.lastLine + 1),
-      ];
-    });
-    await vault.modify(this.ledgerFile, lines.join('\n'));
-  }
-
-  /**
    * promptDeleteTransaction asks the user to confirm before permanently
    * deleting a transaction, so that nothing is removed by an accidental click.
    * onDeleted runs once the user has confirmed (e.g. to close the edit form the
@@ -474,6 +444,36 @@ export class LedgerModifier {
   public async pickVaultFile(): Promise<string | undefined> {
     const file = await pickVaultFile(this.plugin.app, this.ledgerFile.path);
     return file?.path;
+  }
+
+  /**
+   * replaceBlocks replaces several blocks in a single read/modify so that the
+   * stored line indices all refer to the same snapshot of the file. The edits
+   * are applied from the bottom of the file upward so that replacing one block
+   * does not shift the line numbers of the blocks above it.
+   */
+  private async replaceBlocks(
+    edits: { block: FileBlock; text: string }[],
+  ): Promise<void> {
+    const vault = this.plugin.app.vault;
+    let lines = (await vault.read(this.ledgerFile)).split('\n');
+    const ordered = [...edits].sort(
+      (a, b) => b.block.firstLine - a.block.firstLine,
+    );
+    ordered.forEach(({ block, text }) => {
+      const insert = text.split('\n');
+      // formatTransaction prefixes a leading newline (used as a separator when
+      // splicing strings); drop the resulting empty first line here.
+      if (insert[0] === '') {
+        insert.shift();
+      }
+      lines = [
+        ...lines.slice(0, block.firstLine),
+        ...insert,
+        ...lines.slice(block.lastLine + 1),
+      ];
+    });
+    await vault.modify(this.ledgerFile, lines.join('\n'));
   }
 
   /**

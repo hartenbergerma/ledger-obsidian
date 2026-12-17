@@ -7,6 +7,7 @@ import {
 } from '../date-utils';
 import { TransactionCache } from '../parser';
 import {
+  addHitTarget,
   alignYAxisLabel,
   ChartSegment,
   formatChartValue,
@@ -16,7 +17,6 @@ import {
   splitXAxisLabel,
   useStableListener,
   useYAxisOffset,
-  addHitTarget,
 } from './chartInteraction';
 import Chartist, { ILineChartOptions } from 'chartist';
 import { union } from 'lodash';

@@ -56,6 +56,8 @@ export default class LedgerPlugin extends Plugin {
   // the dashboard.
   private readonly markdownOverrides = new Set<string>();
 
+  private renameQueue: Promise<void> = Promise.resolve();
+
   public async onload(): Promise<void> {
     console.log('ledger: Loading plugin v' + this.manifest.version);
 
@@ -344,33 +346,6 @@ export default class LedgerPlugin extends Plugin {
     this.txCacheSubscriptions.remove(fn);
   };
 
-  private renameQueue: Promise<void> = Promise.resolve();
-
-  /**
-   * updateLinksAfterRename rewrites links in the ledger file that pointed at
-   * `oldPath` (a file, or a folder containing linked files) to `newPath`.
-   */
-  private readonly updateLinksAfterRename = async (
-    newPath: string,
-    oldPath: string,
-  ): Promise<void> => {
-    const ledger = this.app.vault.getAbstractFileByPath(
-      this.settings.ledgerFile,
-    );
-    if (!(ledger instanceof TFile) || ledger.path === newPath) {
-      return;
-    }
-    const before = await this.app.vault.read(ledger);
-    const { contents, count } = renameLinks(before, oldPath, newPath);
-    if (count === 0) {
-      return;
-    }
-    await this.app.vault.modify(ledger, contents);
-    new Notice(
-      `Updated ${count} attachment link${count === 1 ? '' : 's'} in the ledger`,
-    );
-  };
-
   /**
    * attachmentFolder returns the vault folder files attached to transactions
    * are saved to. With `ignoreSetting` it returns the default used when the
@@ -401,6 +376,31 @@ export default class LedgerPlugin extends Plugin {
       await this.updateTransactionCache();
     }
     return ledgerTFile;
+  };
+
+  /**
+   * updateLinksAfterRename rewrites links in the ledger file that pointed at
+   * `oldPath` (a file, or a folder containing linked files) to `newPath`.
+   */
+  private readonly updateLinksAfterRename = async (
+    newPath: string,
+    oldPath: string,
+  ): Promise<void> => {
+    const ledger = this.app.vault.getAbstractFileByPath(
+      this.settings.ledgerFile,
+    );
+    if (!(ledger instanceof TFile) || ledger.path === newPath) {
+      return;
+    }
+    const before = await this.app.vault.read(ledger);
+    const { contents, count } = renameLinks(before, oldPath, newPath);
+    if (count === 0) {
+      return;
+    }
+    await this.app.vault.modify(ledger, contents);
+    new Notice(
+      `Updated ${count} attachment link${count === 1 ? '' : 's'} in the ledger`,
+    );
   };
 
   private async loadSettings(): Promise<void> {

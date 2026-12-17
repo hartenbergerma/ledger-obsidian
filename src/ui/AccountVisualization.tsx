@@ -12,6 +12,7 @@ import {
   makeIntervalPeriods,
 } from '../date-utils';
 import {
+  addHitTarget,
   alignYAxisLabel,
   ChartSegment,
   formatChartValue,
@@ -22,7 +23,6 @@ import {
   splitXAxisLabel,
   useStableListener,
   useYAxisOffset,
-  addHitTarget,
 } from './chartInteraction';
 import Chartist, { IBarChartOptions, ILineChartOptions } from 'chartist';
 import { Moment } from 'moment';

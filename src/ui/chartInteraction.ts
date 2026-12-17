@@ -1,6 +1,6 @@
 import { Interval, IntervalPeriod } from '../date-utils';
-import { Moment } from 'moment';
 import Chartist from 'chartist';
+import { Moment } from 'moment';
 import { Platform } from 'obsidian';
 import React from 'react';
 
