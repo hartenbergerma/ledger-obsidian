@@ -1180,6 +1180,7 @@ export const EditTransaction: React.FC<{
                 ariaLabel={isFrom ? 'From account' : 'To account'}
                 suggestions={sugg.primary}
                 otherSuggestions={props.txCache.accounts}
+                usage={props.txCache.accountUsage}
                 groupLabels={[sugg.label, 'Other accounts']}
                 inputRef={(el: HTMLInputElement | null) => {
                   if (el) {
@@ -1332,6 +1333,7 @@ export const EditTransaction: React.FC<{
                   ariaLabel="Payee"
                   preferAbove={inSheet}
                   suggestions={props.txCache.payees}
+                  usage={props.txCache.payeeUsage}
                   newValueLabel="New payee"
                   onSelectValue={(payee: string) =>
                     autofillAccounts(formik, payee.trim(), intent)

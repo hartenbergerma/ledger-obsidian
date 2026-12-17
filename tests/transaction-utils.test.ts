@@ -30,6 +30,8 @@ import {
   sortAccountTree,
   sortTransactionsForDisplay,
   toggleSearchToken,
+  usageScores,
+  usageWeight,
 } from '../src/transaction-utils';
 import { assert } from 'console';
 import * as moment from 'moment';
@@ -672,9 +674,7 @@ describe('filterTransactions', () => {
       ];
       const find = (q: string): string[] =>
         fuzzy
-          .filter((tx) =>
-            matchesSearch(searchableTx(tx), parseSearchQuery(q)),
-          )
+          .filter((tx) => matchesSearch(searchableTx(tx), parseSearchQuery(q)))
           .map((tx) => tx.value.payee);
       expect(find('amzon')).toEqual(['Amazon']);
       expect(find('lieferndo')).toEqual(['Lieferando']);
@@ -1058,5 +1058,60 @@ describe('shortenAccountName()', () => {
   test('more segments than the name has keeps the full name', () => {
     expect(shortenAccountName('Assets:Checking', 3)).toEqual('Assets:Checking');
     expect(shortenAccountName('Checking', 1)).toEqual('Checking');
+  });
+});
+
+describe('usage decay', () => {
+  const now = window.moment('2026-12-17');
+  const daysAgo = (days: number): moment.Moment => now.clone().subtract(days, 'days');
+
+  test('halves the weight every six months', () => {
+    expect(usageWeight(now, now)).toBe(1);
+    expect(
+      usageWeight(now.clone().subtract(182.5 * 24, 'hours'), now),
+    ).toBeCloseTo(0.5);
+    expect(usageWeight(daysAgo(365), now)).toBeCloseTo(0.25, 2);
+  });
+
+  test('counts a future date as today and a bad date as nothing', () => {
+    expect(usageWeight(now.clone().add(30, 'days'), now)).toBe(1);
+    expect(
+      usageWeight(window.moment('not a date', 'YYYY-MM-DD', true), now),
+    ).toBe(0);
+  });
+
+  test('ranks a few recent uses above many very old ones', () => {
+    const uses = [
+      ...Array.from({ length: 10 }, () => ({
+        name: 'Old',
+        date: daysAgo(1100),
+      })),
+      { name: 'New', date: daysAgo(10) },
+      { name: 'New', date: daysAgo(40) },
+    ];
+    const scores = usageScores(uses, now);
+    expect(scores.get('New')).toBeGreaterThan(scores.get('Old') ?? 0);
+  });
+
+  test('parse() fills payeeUsage and accountUsage', () => {
+    // parse() weighs by the real date, so date the uses relative to today.
+    const day = (ago: number): string =>
+      window.moment().subtract(ago, 'days').format('YYYY/MM/DD');
+    const contents = `
+${day(1)} Rewe
+    Expenses:Food    $10.00
+    Assets:Checking
+
+${day(365)} Rewe
+    Expenses:Food    $10.00
+    Assets:Checking
+`;
+    const txCache = parse(contents, settingsWithDefaults({}));
+    expect(txCache.parsingErrors).toEqual([]);
+    expect(txCache.payeeUsage.get('Rewe')).toBeGreaterThan(1);
+    expect(txCache.payeeUsage.get('Rewe')).toBeLessThan(2);
+    expect(txCache.accountUsage.get('Expenses:Food')).toEqual(
+      txCache.payeeUsage.get('Rewe'),
+    );
   });
 });

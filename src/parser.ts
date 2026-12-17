@@ -11,6 +11,7 @@ import {
   dealiasAccount,
   firstDate,
   getTagsFromComment,
+  usageScores,
 } from './transaction-utils';
 import { flatMap, sortedUniq } from 'lodash';
 import { Moment } from 'moment';
@@ -26,6 +27,19 @@ export interface TransactionCache {
   transactions: EnhancedTransaction[];
   firstDate: Moment;
   payees: string[];
+
+  /**
+   * payeeUsage scores how much each payee is used: its transactions, each
+   * weighted by age (halving every six months, see usageWeight). Suggestions
+   * use it to put the most used payee first among equally good matches.
+   */
+  payeeUsage: Map<string, number>;
+
+  /**
+   * accountUsage scores the postings to each (dealiased) account the same
+   * way, used like payeeUsage.
+   */
+  accountUsage: Map<string, number>;
 
   /**
    * tags contains a sorted, deduplicated list of all tags (hashtag-style labels
@@ -191,11 +205,7 @@ export interface FileBlock {
 }
 
 type Element =
-  | Transaction
-  | Alias
-  | Comment
-  | AccountDeclaration
-  | OtherDirective;
+  Transaction | Alias | Comment | AccountDeclaration | OtherDirective;
 type ElementWithBlock = Element & { block: FileBlock };
 
 export const parse = (
@@ -346,6 +356,24 @@ export const parse = (
     ),
   );
 
+  // Recent uses count more (see usageWeight).
+  const now = window.moment();
+  const txDates = txs.map(({ value }) => window.moment(value.date));
+  const payeeUsage = usageScores(
+    txs.map(({ value }, i) => ({ name: value.payee, date: txDates[i] })),
+    now,
+  );
+  const accountUsage = usageScores(
+    flatMap(txs, ({ value }, i) =>
+      value.expenselines.flatMap((line) =>
+        'dealiasedAccount' in line
+          ? [{ name: line.dealiasedAccount, date: txDates[i] }]
+          : [],
+      ),
+    ),
+    now,
+  );
+
   const getAccountType = makeAccountTypeLookup(
     accountDeclarations,
     aliasMap,
@@ -385,6 +413,8 @@ export const parse = (
     rawAccountDeclarations: accountDeclarations,
     transactions: txs,
     payees,
+    payeeUsage,
+    accountUsage,
     tags,
     recurringTransactions,
     accounts,
@@ -398,12 +428,7 @@ export const parse = (
 };
 
 export type AccountType =
-  | 'asset'
-  | 'liability'
-  | 'equity'
-  | 'income'
-  | 'expense'
-  | 'unknown';
+  'asset' | 'liability' | 'equity' | 'income' | 'expense' | 'unknown';
 
 const accountTypeFromTagValue = (value: string): AccountType | undefined => {
   switch (value.toLowerCase()) {
@@ -655,13 +680,13 @@ export const fillMissingAmount = (
   }
   missingLine.amount = roundCents(
     -1 *
-    lines.reduce((prev, line, i): number => {
-      if (i === missingIndex || !('account' in line)) {
-        return prev;
-      }
+      lines.reduce((prev, line, i): number => {
+        if (i === missingIndex || !('account' in line)) {
+          return prev;
+        }
 
-      return line.amount !== undefined ? prev + line.amount : prev;
-    }, 0),
+        return line.amount !== undefined ? prev + line.amount : prev;
+      }, 0),
   );
 
   return ok(null);

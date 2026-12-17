@@ -1,4 +1,9 @@
-import { SuggestItem as Item, withTypedValue } from './suggest-items';
+import {
+  defaultIndex,
+  rankMatches,
+  SuggestItem as Item,
+  withTypedValue,
+} from './suggest-items';
 import { onVisibleAreaChange, visibleBounds } from './viewport';
 import { FieldProps } from 'formik';
 import Fuse from 'fuse.js';
@@ -17,7 +22,9 @@ const MIN_LIST_WIDTH = 280;
 
 /**
  * TextSuggest is a text field with a list of suggestions that filters as the
- * user types (fuzzy, via Fuse).
+ * user types (fuzzy, via Fuse). Values that start with the typed text come
+ * first, then those with a word that does, then those containing it, then
+ * fuzzy matches; among equally good matches the most used (`usage`) first.
  *
  * Suggestions come in up to two groups: `suggestions` first, then
  * `otherSuggestions` under their own heading. The account fields use this to
@@ -34,6 +41,8 @@ export const TextSuggest: React.FC<
     placeholder: string;
     suggestions: string[];
     otherSuggestions?: string[];
+    // How often each value is used, to rank equally good matches.
+    usage?: Map<string, number>;
     groupLabels?: [string, string];
     displayCount?: number;
     className?: string;
@@ -43,11 +52,12 @@ export const TextSuggest: React.FC<
     preferAbove?: boolean;
     inputRef?: (el: HTMLInputElement | null) => void;
     /**
-     * newValueLabel makes the field free text first: what the user typed is
-     * the first, highlighted row (e.g. `New payee "Amazon"`), so Enter keeps
-     * it and a suggestion takes an arrow key or a click. With an empty field
-     * nothing is highlighted. Without it, the best match is highlighted and
-     * Enter picks it (used for accounts, which are nearly always existing).
+     * newValueLabel makes the field free text: what the user typed is the
+     * first row (e.g. `New payee "Amazon"`). It is highlighted, so Enter keeps
+     * it, only if no suggestion starts with the typed text; otherwise the most
+     * used of those is. With an empty field nothing is highlighted. Without
+     * it, the best match is highlighted and Enter picks it (used for
+     * accounts, which are nearly always existing).
      */
     newValueLabel?: string;
 
@@ -75,7 +85,9 @@ export const TextSuggest: React.FC<
   const [currentValue, setCurrentValue] = React.useState(props.field.value);
   const [focused, setFocused] = React.useState(false);
   const [visible, setVisibility] = React.useState(false);
-  const [selectedIndex, setSelectedIndex] = React.useState(0);
+  // The row picked with the arrow keys or the mouse; null for the default
+  // row, which follows the typed text (see defaultIndex).
+  const [picked, setPicked] = React.useState<number | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const listRef = React.useRef<HTMLDivElement | null>(null);
 
@@ -92,29 +104,45 @@ export const TextSuggest: React.FC<
   }, [props.suggestions, props.otherSuggestions]);
 
   const fuse = React.useMemo(
-    () => new Fuse(allItems, { keys: ['value'], threshold: 0.5 }),
+    () =>
+      new Fuse(allItems, {
+        keys: ['value'],
+        threshold: 0.5,
+        includeScore: true,
+      }),
     [allItems],
   );
 
   const items = React.useMemo<Item[]>(() => {
     const query = (currentValue ?? '').trim();
-    const matches =
-      query === '' ? allItems : fuse.search(query).map((r) => r.item);
-    // Keep the groups in order; within a group keep the match ranking.
-    const primary = matches.filter((i) => i.group === 0).slice(0, displayCount);
-    const other = matches.filter((i) => i.group === 1).slice(0, displayCount);
-    const ranked = [...primary, ...other];
+    const scores = new Map<Item, number>();
+    let matches = allItems;
+    if (query !== '') {
+      fuse.search(query).forEach((r) => scores.set(r.item, r.score ?? 1));
+      // Fuse can miss text far into a long name, so keep every value that
+      // contains the typed text as well.
+      const needle = query.toLocaleLowerCase();
+      matches = allItems.filter(
+        (i) =>
+          scores.has(i) || i.value.toLocaleLowerCase().includes(needle),
+      );
+    }
+    // Keep the groups in order; rank within each group.
+    const rank = (group: 0 | 1): Item[] =>
+      rankMatches(
+        matches.filter((i) => i.group === group),
+        query,
+        props.usage,
+        scores,
+      ).slice(0, displayCount);
+    const ranked = [...rank(0), ...rank(1)];
     return freeText ? withTypedValue(ranked, allItems, query) : ranked;
-  }, [currentValue, allItems, fuse, displayCount, freeText]);
+  }, [currentValue, allItems, fuse, displayCount, freeText, props.usage]);
 
-  // The row highlighted when the list opens or the text changes. A free-text
-  // field highlights nothing while empty, so Enter does not pick a value.
-  const firstIndex = (text: string): number =>
-    freeText && (text ?? '').trim() === '' ? -1 : 0;
-
-  React.useEffect(() => {
-    setSelectedIndex((i) => Math.min(i, Math.max(items.length - 1, 0)));
-  }, [items]);
+  const selectedIndex =
+    picked === null
+      ? defaultIndex(items, currentValue ?? '', freeText)
+      : Math.min(picked, Math.max(items.length - 1, 0));
 
   // Keep the local input value in sync when the field value is changed
   // externally (e.g. the lines are pre-filled after a payee is selected).
@@ -220,13 +248,13 @@ export const TextSuggest: React.FC<
           onChange={(e) => {
             setVisibility(true);
             setCurrentValue(e.target.value);
-            // The list changes with the text, so start again at the top.
-            setSelectedIndex(firstIndex(e.target.value));
+            // The list changes with the text, so go back to its default row.
+            setPicked(null);
           }}
           onFocus={() => {
             setFocused(true);
             setVisibility(true);
-            setSelectedIndex(firstIndex(currentValue));
+            setPicked(null);
           }}
           onBlur={(e) => {
             setFocused(false);
@@ -237,12 +265,12 @@ export const TextSuggest: React.FC<
             switch (e.key) {
               case 'ArrowUp':
                 setVisibility(true);
-                setSelectedIndex(Math.max(selectedIndex - 1, 0));
+                setPicked(Math.max(selectedIndex - 1, 0));
                 e.preventDefault();
                 return;
               case 'ArrowDown':
                 setVisibility(true);
-                setSelectedIndex(
+                setPicked(
                   Math.min(selectedIndex + 1, Math.max(items.length - 1, 0)),
                 );
                 e.preventDefault();
@@ -291,7 +319,7 @@ export const TextSuggest: React.FC<
             onClick={() => {
               commitValue('');
               setVisibility(true);
-              setSelectedIndex(firstIndex(''));
+              setPicked(null);
               inputRef.current?.focus();
             }}
           >
@@ -339,7 +367,7 @@ export const TextSuggest: React.FC<
                       commitValue(item.value);
                       setVisibility(false);
                     }}
-                    onMouseOver={() => setSelectedIndex(i)}
+                    onMouseOver={() => setPicked(i)}
                   >
                     {item.isNew ? (
                       <span className="ledger-suggest-new">

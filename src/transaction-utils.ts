@@ -118,6 +118,37 @@ export const getCurrency = (
 export const formatDisplayDate = (date: string): string =>
   window.moment(date).format('YYYY-MM-DD');
 
+/** A use this many days old counts half as much as one from today. */
+export const USAGE_HALF_LIFE_DAYS = 182.5;
+
+/**
+ * usageWeight is how much a use on `date` counts towards a payee's or
+ * account's usage: 1 for today, halving every six months (exponential
+ * decay), so what is used now ranks above what was used a lot long ago.
+ * Future dates count as today. An unparsable date counts as 0.
+ */
+export const usageWeight = (date: Moment, now: Moment): number => {
+  const ageDays = now.diff(date, 'days', true);
+  if (Number.isNaN(ageDays)) {
+    return 0;
+  }
+  return Math.pow(0.5, Math.max(ageDays, 0) / USAGE_HALF_LIFE_DAYS);
+};
+
+/**
+ * usageScores adds up the usageWeight of each named use, by name.
+ */
+export const usageScores = (
+  uses: { name: string; date: Moment }[],
+  now: Moment,
+): Map<string, number> => {
+  const scores = new Map<string, number>();
+  uses.forEach(({ name, date }) =>
+    scores.set(name, (scores.get(name) ?? 0) + usageWeight(date, now)),
+  );
+  return scores;
+};
+
 /**
  * firstDate returns the date of the earliest transaction.
  */
@@ -542,10 +573,7 @@ export const searchableRecurring = (rt: {
 
 /** normalizeForSearch lowercases text and strips accents ("Café" → "cafe"). */
 const normalizeForSearch = (text: string): string =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '');
+  text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 /**
  * maxTypos is how many edits a search word may be away from the text it
@@ -604,8 +632,7 @@ export const matchesSearch = (
     entry.payee,
     getMemoFromComment(entry.comment),
     ...entry.expenselines.map((line) => line.comment ?? ''),
-  ]
-    .join('\n');
+  ].join('\n');
   const normalized = normalizeForSearch(haystack);
   return query.words.every((word) =>
     wordMatches(normalizeForSearch(word), normalized),
