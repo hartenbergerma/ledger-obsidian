@@ -1,6 +1,7 @@
 import { LedgerModifier } from './file-interface';
 import type LedgerPlugin from './main';
 import { TransactionCache } from './parser';
+import { LeaveGuard } from './ui/InlineEditor';
 import { LedgerDashboard } from './ui/LedgerDashboard';
 import { TextFileView, TFile, ViewState, WorkspaceLeaf } from 'obsidian';
 import React from 'react';
@@ -13,6 +14,8 @@ export class LedgerView extends TextFileView {
   private txCache: TransactionCache;
   private currentFilePath: string | null;
   private updateInterface: LedgerModifier | null;
+  // Set while the dashboard is mounted; it knows about unsaved form changes.
+  private leaveGuard: LeaveGuard | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: LedgerPlugin) {
     super(leaf);
@@ -22,7 +25,12 @@ export class LedgerView extends TextFileView {
     this.currentFilePath = null;
     this.updateInterface = null;
 
-    this.addAction('pencil', 'Switch to Markdown View', () => {
+    this.addAction('pencil', 'Switch to Markdown View', async () => {
+      // Ask about unsaved form changes before marking the leaf for raw
+      // editing, so "Keep editing" leaves no mark behind.
+      if (this.hasUnsavedChanges() && !(await this.confirmLeave())) {
+        return;
+      }
       const state = leaf.view.getState();
       // Record that this leaf deliberately shows the raw file, or the global
       // setViewState patch (main.ts) would convert it straight back to the
@@ -96,6 +104,28 @@ export class LedgerView extends TextFileView {
     this.plugin.deregisterTxCacheSubscription(this.handleTxCacheUpdate);
   }
 
+  public async onClose(): Promise<void> {
+    // Unmount the dashboard so its listeners go with it. A tab that is closed
+    // drops any unsaved form changes without asking.
+    ReactDOM.unmountComponentAtNode(this.contentEl);
+    this.leaveGuard = null;
+    await super.onClose();
+  }
+
+  // Whether an open form has unsaved changes.
+  public hasUnsavedChanges(): boolean {
+    return this.leaveGuard?.hasUnsavedChanges() ?? false;
+  }
+
+  /**
+   * confirmLeave is asked before this leaf shows something else (another
+   * file, the Markdown editor) while a form has unsaved changes: it asks
+   * whether to discard them, and true means go ahead.
+   */
+  public confirmLeave(): Promise<boolean> {
+    return this.leaveGuard?.confirmDiscard() ?? Promise.resolve(true);
+  }
+
   public async onLoadFile(file: TFile): Promise<void> {
     console.debug('Ledger: File being loaded: ' + file.path);
 
@@ -149,6 +179,7 @@ export class LedgerView extends TextFileView {
           settings: this.plugin.settings,
           txCache: this.txCache,
           updater: this.updateInterface,
+          registerLeaveGuard: this.setLeaveGuard,
         }),
         this.contentEl,
       );
@@ -157,6 +188,10 @@ export class LedgerView extends TextFileView {
       const span = contentEl.createSpan();
       span.setText('Loading...');
     }
+  };
+
+  private readonly setLeaveGuard = (guard: LeaveGuard | null): void => {
+    this.leaveGuard = guard;
   };
 
   private readonly setTutorialIndex = (index: number): void => {

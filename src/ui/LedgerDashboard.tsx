@@ -16,7 +16,12 @@ import { AccountsList } from './AccountsList';
 import { AccountVisualization } from './AccountVisualization';
 import { ChartSegment } from './chartInteraction';
 import { DateRangeSelector } from './DateRangeSelector';
-import { InlineEditorProvider, NEW_KEY, useInlineEditor } from './InlineEditor';
+import {
+  InlineEditorProvider,
+  LeaveGuard,
+  NEW_KEY,
+  useInlineEditor,
+} from './InlineEditor';
 import { NetWorthVisualization } from './NetWorthVisualization';
 import { ParseErrors } from './ParseErrors';
 import { RecurringList } from './RecurringList';
@@ -51,6 +56,7 @@ export const LedgerDashboard: React.FC<{
   settings: ISettings;
   txCache: TransactionCache;
   updater: LedgerModifier;
+  registerLeaveGuard?: (guard: LeaveGuard | null) => void;
 }> = (props): JSX.Element => {
   const [tutorialIndex, setTutorialIndex] = React.useState(props.tutorialIndex);
   const setTutorialIndexWrapper = (index: number): void => {
@@ -65,7 +71,10 @@ export const LedgerDashboard: React.FC<{
   // Cards open their edit form in place; the provider keeps one open at a
   // time across the transaction and recurring lists.
   return (
-    <InlineEditorProvider updater={props.updater}>
+    <InlineEditorProvider
+      updater={props.updater}
+      registerLeaveGuard={props.registerLeaveGuard}
+    >
       {Platform.isMobile ? (
         <MobileDashboard
           settings={props.settings}

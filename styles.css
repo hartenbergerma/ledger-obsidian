@@ -644,6 +644,11 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
   padding: 12px 10px;
 }
 
+/* Focused only to receive keys (Escape), so no focus ring. */
+.ledger-card-form:focus {
+  outline: none;
+}
+
 /*
 Add to Ledger window: a dialog on desktop, a bottom sheet on phones. The
 window tracks the on-screen keyboard (--ledger-keyboard, set in

@@ -34,55 +34,103 @@ const InlineEditorContext = React.createContext<InlineEditorApi | null>(null);
 export const useInlineEditor = (): InlineEditorApi | null =>
   React.useContext(InlineEditorContext);
 
-export const InlineEditorProvider: React.FC<{ updater: LedgerModifier }> = ({
-  updater,
-  children,
-}): JSX.Element => {
+/**
+ * LeaveGuard lets the dashboard's view ask before it shows something else
+ * (another file, the Markdown editor) while a form has unsaved changes.
+ */
+export interface LeaveGuard {
+  hasUnsavedChanges: () => boolean;
+  // Asks whether to discard the changes; true closes the form.
+  confirmDiscard: () => Promise<boolean>;
+}
+
+export const InlineEditorProvider: React.FC<{
+  updater: LedgerModifier;
+  registerLeaveGuard?: (guard: LeaveGuard | null) => void;
+}> = ({ updater, registerLeaveGuard, children }): JSX.Element => {
   const [openKey, setOpenKey] = React.useState<string | null>(null);
+  const openKeyRef = React.useRef(openKey);
+  openKeyRef.current = openKey;
   const dirty = React.useRef(false);
-  const prompting = React.useRef(false);
+  const prompting = React.useRef<Promise<boolean> | null>(null);
 
   const switchTo = React.useCallback((key: string | null) => {
     dirty.current = false;
+    openKeyRef.current = key;
     setOpenKey(key);
   }, []);
 
-  const api = React.useMemo<InlineEditorApi>(
-    () => ({
-      openKey,
-      request: (key) => {
-        if (key === openKey) {
-          return;
-        }
-        if (!dirty.current || openKey === null) {
-          switchTo(key);
-          return;
-        }
-        if (prompting.current) {
-          return;
-        }
-        prompting.current = true;
+  const hasUnsavedChanges = React.useCallback(
+    () => dirty.current && openKeyRef.current !== null,
+    [],
+  );
+
+  // Resolves true at once without unsaved changes, otherwise after asking.
+  // A second request while the dialog is up gets the same answer.
+  const confirmDiscard = React.useCallback((): Promise<boolean> => {
+    if (!hasUnsavedChanges()) {
+      return Promise.resolve(true);
+    }
+    if (!prompting.current) {
+      prompting.current = new Promise<boolean>((resolve) => {
         new ConfirmModal(
           updater.app,
           'Discard changes?',
           'You have unsaved changes. Do you want to discard them?',
           'Discard',
-          () => {
-            prompting.current = false;
-            switchTo(key);
-          },
+          () => resolve(true),
           'Keep editing',
-          () => {
-            prompting.current = false;
-          },
+          () => resolve(false),
         ).open();
+      }).then((discard) => {
+        prompting.current = null;
+        return discard;
+      });
+    }
+    return prompting.current;
+  }, [updater, hasUnsavedChanges]);
+
+  React.useEffect(() => {
+    if (!registerLeaveGuard) {
+      return;
+    }
+    registerLeaveGuard({
+      hasUnsavedChanges,
+      confirmDiscard: () =>
+        confirmDiscard().then((discard) => {
+          if (discard) {
+            switchTo(null);
+          }
+          return discard;
+        }),
+    });
+    return () => registerLeaveGuard(null);
+  }, [registerLeaveGuard, hasUnsavedChanges, confirmDiscard, switchTo]);
+
+  const api = React.useMemo<InlineEditorApi>(
+    () => ({
+      openKey,
+      request: (key) => {
+        if (key === openKey || prompting.current) {
+          return;
+        }
+        // Without unsaved changes switch at once, within the click that asked.
+        if (!hasUnsavedChanges()) {
+          switchTo(key);
+          return;
+        }
+        confirmDiscard().then((discard) => {
+          if (discard) {
+            switchTo(key);
+          }
+        });
       },
       closeNow: () => switchTo(null),
       setDirty: (value) => {
         dirty.current = value;
       },
     }),
-    [openKey, updater, switchTo],
+    [openKey, confirmDiscard, hasUnsavedChanges, switchTo],
   );
 
   return (
@@ -108,6 +156,12 @@ export const InlineForm: React.FC<{
 }> = (props): JSX.Element => {
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
+    // Clicking a card replaces the clicked element with this form, which
+    // leaves the focus nowhere. Take it, so Escape reaches the form. (A form
+    // that focuses a field itself does so a little later.)
+    if (!props.autoFocus) {
+      ref.current?.focus({ preventScroll: true });
+    }
     // After the card has grown, scroll just enough to show the whole card
     // (or as much of it as fits, keeping its top in view), clear of the
     // phone's floating navigation bar.
@@ -118,8 +172,68 @@ export const InlineForm: React.FC<{
       }
     }, 30);
   }, []);
+
+  // A click elsewhere in the dashboard closes the form, asking first if it has
+  // unsaved changes. Clicks outside the dashboard view (other panes, and the
+  // suggestion lists, menus and dialogs Obsidian puts on the page body) leave
+  // it open. Another card, or the add button, opens its own form instead: by
+  // the time this listener runs, this form is gone (or the prompt is up).
+  const editorRef = React.useRef(props.editor);
+  editorRef.current = props.editor;
+  React.useLayoutEffect(() => {
+    const doc = ref.current?.ownerDocument;
+    if (!doc) {
+      return;
+    }
+    // Whether a click lands inside the dashboard but outside this card.
+    const isOutside = (target: EventTarget | null): boolean => {
+      const form = ref.current;
+      const card = form?.closest('.ledger-card') ?? form;
+      const view = form?.closest('.view-content');
+      return (
+        !!card &&
+        !!view &&
+        target instanceof Node &&
+        view.contains(target) &&
+        !card.contains(target)
+      );
+    };
+    // Only a click that also starts outside: dragging a text selection out of
+    // a field ends with a click on the common parent.
+    let downOutside = false;
+    const onPointerDown = (e: PointerEvent): void => {
+      downOutside = isOutside(e.target);
+    };
+    const onClick = (e: MouseEvent): void => {
+      if (downOutside && isOutside(e.target)) {
+        editorRef.current.request(null);
+      }
+      downOutside = false;
+    };
+    doc.addEventListener('pointerdown', onPointerDown, true);
+    doc.addEventListener('click', onClick);
+    return () => {
+      doc.removeEventListener('pointerdown', onPointerDown, true);
+      doc.removeEventListener('click', onClick);
+    };
+  }, []);
+
   return (
-    <div className="ledger-card-form" ref={ref}>
+    <div
+      className="ledger-card-form"
+      ref={ref}
+      // Focusable, so clicks on the form's background keep the focus (and
+      // with it Escape) inside the form.
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        // Escape is Cancel, unless something inside (a suggestion list, a
+        // search field) has already used it.
+        if (e.key === 'Escape' && !e.defaultPrevented) {
+          e.preventDefault();
+          props.editor.request(null);
+        }
+      }}
+    >
       <EditTransaction
         variant="inline"
         currencySymbol={props.settings.currencySymbol}

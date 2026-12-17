@@ -1249,16 +1249,9 @@ export const EditTransaction: React.FC<{
                   e.preventDefault();
                   (document.activeElement as HTMLElement | null)?.blur();
                   window.setTimeout(() => formik.submitForm(), 0);
-                  return;
                 }
-                if (
-                  e.key === 'Escape' &&
-                  variant === 'inline' &&
-                  !e.defaultPrevented
-                ) {
-                  e.preventDefault();
-                  props.onCancel();
-                }
+                // Escape in the inline form is handled by its card (InlineForm),
+                // so it also works while no field has the focus.
               }}
             >
               <DirtyReporter

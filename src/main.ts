@@ -143,6 +143,23 @@ export default class LedgerPlugin extends Plugin {
     // explicitly chose raw editing via the dashboard's pencil action (tracked
     // in markdownOverrides until the leaf shows a different file, returns to
     // the dashboard, or is closed).
+    // Whether this view state replaces the dashboard in `view`'s leaf. The
+    // ledger file in a Markdown state becomes the dashboard again (see below)
+    // unless the user chose raw editing; any other file or view is a switch.
+    const leavesDashboard = (view: LedgerView, state: ViewState): boolean => {
+      const file = state.state?.file as string | undefined;
+      const current = view.file?.path;
+      if (state.type === LedgerViewType) {
+        return file !== undefined && file !== current;
+      }
+      if (state.type === 'markdown' && file === self.settings.ledgerFile) {
+        return (
+          self.markdownOverrides.has(leafIdOf(view.leaf)) || file !== current
+        );
+      }
+      return true;
+    };
+
     this.register(
       around(WorkspaceLeaf.prototype, {
         setViewState(next) {
@@ -150,7 +167,21 @@ export default class LedgerPlugin extends Plugin {
             this: WorkspaceLeaf,
             state: ViewState,
             eState?: unknown,
-          ) {
+          ): Promise<void> {
+            // Showing something else in a dashboard whose form has unsaved
+            // changes asks first, and does nothing if the user keeps editing.
+            const view = this.view;
+            if (
+              view instanceof LedgerView &&
+              view.hasUnsavedChanges() &&
+              leavesDashboard(view, state)
+            ) {
+              return view.confirmLeave().then((leave) => {
+                if (leave) {
+                  return this.setViewState(state, eState);
+                }
+              });
+            }
             if (state.type === 'markdown' && state.state?.file) {
               if (state.state.file === self.settings.ledgerFile) {
                 if (!self.markdownOverrides.has(leafIdOf(this))) {
