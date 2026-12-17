@@ -36,7 +36,7 @@ export class LedgerView extends TextFileView {
       // setViewState patch (main.ts) would convert it straight back to the
       // dashboard.
       plugin.markMarkdownOverride(leaf);
-      leaf.setViewState(
+      void leaf.setViewState(
         {
           type: 'markdown',
           // Open in source mode explicitly: switching this Markdown view to
@@ -78,29 +78,24 @@ export class LedgerView extends TextFileView {
   }
 
   public getViewData(): string {
-    console.debug('Ledger: returning view data');
     return this.data;
   }
 
   public setViewData(data: string, clear: boolean): void {
-    console.debug('Ledger: setting view data');
-
     // TODO: Update the txCache and call redraw()
 
     // TODO: This might not tell me about all file modify events
   }
 
   public clear(): void {
-    console.debug('Ledger: clearing view');
+    // Nothing to clear: the dashboard is drawn from the transaction cache.
   }
 
   public onload(): void {
-    console.debug('Ledger: loading dashboard');
     this.plugin.registerTxCacheSubscription(this.handleTxCacheUpdate);
   }
 
   public onunload(): void {
-    console.debug('Ledger: unloading dashboard');
     this.plugin.deregisterTxCacheSubscription(this.handleTxCacheUpdate);
   }
 
@@ -127,8 +122,6 @@ export class LedgerView extends TextFileView {
   }
 
   public async onLoadFile(file: TFile): Promise<void> {
-    console.debug('Ledger: File being loaded: ' + file.path);
-
     // The dashboard is reserved for the single configured ledger file. Any other
     // file that ends up in this view (for example another file that shares the
     // configured file's extension) is handed back to the Markdown editor so it
@@ -142,7 +135,7 @@ export class LedgerView extends TextFileView {
       this.contentEl.empty();
       const leaf = this.leaf;
       window.setTimeout(() => {
-        leaf.setViewState({
+        void leaf.setViewState({
           type: 'markdown',
           state: { file: file.path },
           popstate: true,
@@ -161,14 +154,11 @@ export class LedgerView extends TextFileView {
   }
 
   public async onUnloadFile(file: TFile): Promise<void> {
-    console.debug('Ledger: File being unloaded: ' + file.path);
     // TODO: Use this to persist any changes that need to be saved.
     // TODO: Tear down the file watch if this is a non-default file.
   }
 
   public readonly redraw = (): void => {
-    console.debug('Ledger: Creating dashboard view');
-
     const contentEl = this.containerEl.children[1];
 
     if (this.currentFilePath && this.updateInterface) {
@@ -196,11 +186,10 @@ export class LedgerView extends TextFileView {
 
   private readonly setTutorialIndex = (index: number): void => {
     this.plugin.settings.tutorialIndex = index;
-    this.plugin.saveData(this.plugin.settings);
+    void this.plugin.saveData(this.plugin.settings);
   };
 
   private readonly handleTxCacheUpdate = (txCache: TransactionCache): void => {
-    console.debug('Ledger: received an updated txCache for dashboard');
     this.txCache = txCache;
 
     // The plugin only monitors the ledger file for changes, so we will only be

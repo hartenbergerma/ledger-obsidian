@@ -14,7 +14,7 @@ import {
   usageScores,
 } from './transaction-utils';
 import { flatMap, sortedUniq } from 'lodash';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 import { Grammar, Parser } from 'nearley';
 import { err, ok, Result } from 'neverthrow';
 
@@ -212,8 +212,6 @@ export const parse = (
   fileContents: string,
   settings: ISettings,
 ): TransactionCache => {
-  console.time('ledger-file-parse');
-
   const allBlocks = splitIntoBlocks(fileContents);
 
   // Recurring transactions use Ledger periodic-transaction (`~`) syntax which
@@ -326,8 +324,7 @@ export const parse = (
           },
         };
       } catch (error) {
-        console.log(tx);
-        console.error(error);
+        console.error('ledger: could not read a transaction', tx, error);
       }
     })
     .filter((tx): tx is EnhancedTransaction => !!tx);
@@ -401,9 +398,6 @@ export const parse = (
   });
 
   const firstTxDate = firstDate(txs);
-
-  console.timeLog('ledger-file-parse');
-  console.timeEnd('ledger-file-parse');
 
   return {
     firstDate: firstTxDate,

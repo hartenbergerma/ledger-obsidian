@@ -5,7 +5,7 @@ import {
   EnhancedTransaction,
 } from './parser';
 import { some } from 'lodash';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 
 export const emptyTransaction: EnhancedTransaction = {
   type: 'tx',

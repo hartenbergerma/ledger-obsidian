@@ -20,7 +20,7 @@ import {
 } from './chartInteraction';
 import Chartist, { ILineChartOptions } from 'chartist';
 import { union } from 'lodash';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 import React from 'react';
 import ChartistGraph from 'react-chartist';
 import styled from 'styled-components';

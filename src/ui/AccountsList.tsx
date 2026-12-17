@@ -195,7 +195,7 @@ const Tree: React.FC<{
   const hasChildren = subRows !== undefined && subRows.length > 0;
 
   const id = props.data.id;
-  const selected = props.selectedAccounts.contains(id);
+  const selected = props.selectedAccounts.includes(id);
   const balance = props.balances.get(id);
 
   // Selecting an account simply toggles it. Any combination of accounts may be

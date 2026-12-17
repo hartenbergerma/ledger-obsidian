@@ -917,7 +917,7 @@ export const EditTransaction: React.FC<{
                 expenselines,
                 block: recurringEdit.block,
               };
-              props.updater.saveRecurring(rt).then(done);
+              void props.updater.saveRecurring(rt).then(done);
               return;
             }
 
@@ -973,7 +973,7 @@ export const EditTransaction: React.FC<{
                       })
                     : linkedRecurring.nextDate,
                 };
-                props.updater
+                void props.updater
                   .makeTransactionRecurring(
                     props.initialState,
                     txStr,
@@ -981,7 +981,7 @@ export const EditTransaction: React.FC<{
                   )
                   .then(done);
               } else {
-                props.updater
+                void props.updater
                   .updateTransaction(props.initialState, txStr)
                   .then(done);
               }
@@ -1011,7 +1011,7 @@ export const EditTransaction: React.FC<{
                     ? nextNominalDate(rt)
                     : rt.nextDate,
               };
-              props.updater
+              void props.updater
                 .makeTransactionRecurring(
                   props.initialState,
                   txStr,
@@ -1033,14 +1033,14 @@ export const EditTransaction: React.FC<{
               comment: formatComment(memo, userTags),
               expenselines,
             };
-            props.updater.createRecurring(rt, values.date, link).then(done);
+            void props.updater.createRecurring(rt, values.date, link).then(done);
             return;
           }
 
           // A schedule from the recurring list, saved with Repeat off: delete
           // the schedule. It has no transaction line to update.
           if (recurringEdit) {
-            props.updater.deleteRecurring(recurringEdit).then(done);
+            void props.updater.deleteRecurring(recurringEdit).then(done);
             return;
           }
 
@@ -1080,10 +1080,10 @@ export const EditTransaction: React.FC<{
           switch (props.operation) {
             case 'new':
             case 'clone':
-              props.updater.appendLedger(txStr).then(done);
+              void props.updater.appendLedger(txStr).then(done);
               break;
             case 'modify':
-              props.updater
+              void props.updater
                 .updateTransaction(props.initialState, txStr)
                 .then(done);
               break;
@@ -1249,7 +1249,9 @@ export const EditTransaction: React.FC<{
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
                   (document.activeElement as HTMLElement | null)?.blur();
-                  window.setTimeout(() => formik.submitForm(), 0);
+                  window.setTimeout(() => {
+                    void formik.submitForm();
+                  }, 0);
                 }
                 // Escape in the inline form is handled by its card (InlineForm),
                 // so it also works while no field has the focus.

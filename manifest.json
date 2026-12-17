@@ -1,11 +1,10 @@
 {
-  "id": "ledger-obsidian-2",
-  "name": "Ledger-2",
+  "id": "pocket-ledger",
+  "name": "Pocket Ledger",
   "author": "Martin Hartenberger",
   "authorUrl": "https://github.com/hartenbergerma",
-  "description": "Plain text accounting",
+  "description": "Plain text accounting in your vault: a dashboard with charts, quick entry with smart suggestions, recurring transactions and tags. Compatible with Ledger and hledger.",
   "isDesktopOnly": false,
   "version": "0.5.0",
-  "minAppVersion": "0.11.12",
-  "js": "main.js"
+  "minAppVersion": "1.0.0"
 }

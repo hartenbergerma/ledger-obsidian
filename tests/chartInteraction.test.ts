@@ -172,12 +172,11 @@ describe('alignYAxisLabel()', () => {
   });
 
   test('right-aligns and vertically centers the label content', () => {
+    // The alignment itself is the .ledger-y-axis-label rule in styles.css.
     const { dpoint, content } = makeForeignObjectLabel(100, 80);
     alignYAxisLabel(dpoint);
-    expect(content.style.display).toEqual('flex');
-    expect(content.style.justifyContent).toEqual('flex-end');
-    expect(content.style.alignItems).toEqual('center');
-    expect(content.style.whiteSpace).toEqual('nowrap');
+    expect(content.classList.contains('ledger-y-axis-label')).toBe(true);
+    expect(content.style.height).toEqual('20px');
   });
 
   test('anchors plain SVG text labels at the end, centered on the tick', () => {

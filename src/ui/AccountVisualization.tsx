@@ -25,7 +25,7 @@ import {
   useYAxisOffset,
 } from './chartInteraction';
 import Chartist, { IBarChartOptions, ILineChartOptions } from 'chartist';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 import { Platform } from 'obsidian';
 import React from 'react';
 import ChartistGraph from 'react-chartist';

@@ -261,8 +261,8 @@ const AddButton: React.FC<{ onClick: () => void }> = ({
       type="button"
       className="ledger-toolbar-add ledger-icon-button mod-cta"
       onClick={onClick}
-      title="Add to Ledger"
-      aria-label="Add to Ledger"
+      title="Add transaction"
+      aria-label="Add transaction"
     />
   );
 };

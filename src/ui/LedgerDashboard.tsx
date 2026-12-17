@@ -29,7 +29,7 @@ import { FlexContainer, FlexMainContent, FlexShrink } from './SharedStyles';
 import { TransactionList } from './TransactionList';
 import { TransactionToolbar } from './TransactionToolbar';
 import { Step, Steps } from 'intro.js-react';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 import { Platform } from 'obsidian';
 import React from 'react';
 import styled from 'styled-components';
@@ -98,8 +98,6 @@ const useDailyAccountBalanceMap = (
   txCache: TransactionCache,
 ): Map<string, Map<string, number>> =>
   React.useMemo(() => {
-    console.time('daily-balance-map');
-
     const changeMap = makeDailyAccountBalanceChangeMap(txCache.transactions);
     const balanceMap = makeDailyBalanceMap(
       txCache.accounts,
@@ -107,10 +105,6 @@ const useDailyAccountBalanceMap = (
       txCache.firstDate,
       window.moment(),
     );
-
-    console.timeLog('daily-balance-map');
-    console.timeEnd('daily-balance-map');
-
     return balanceMap;
   }, [txCache]);
 
@@ -447,8 +441,7 @@ const Tutorial: React.FC<{
 }> = (props): JSX.Element => {
   const steps: Step[] = [
     {
-      intro:
-        'Welcome to the Obsidian Ledger plugin. Let me show you around a bit!',
+      intro: 'Welcome to Pocket Ledger. Let me show you around a bit!',
       tooltipClass: 'ledger-tutorial-tooltip',
     },
     {
@@ -476,8 +469,8 @@ const Tutorial: React.FC<{
       intro: (
         <p>
           If you have any questions, please visit the{' '}
-          <a href="https://github.com/tgrosinger/ledger-obsidian/discussions">
-            Github Discussions Page
+          <a href="https://github.com/hartenbergerma/pocket-ledger/issues">
+            GitHub issues page
           </a>
           .
         </p>

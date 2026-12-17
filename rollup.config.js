@@ -29,7 +29,11 @@ export default {
       browser: true,
     }),
     replace({
-      "process.env.NODE_ENV": JSON.stringify(env.NODE_ENV),
+      // Without production, React's development build is bundled (larger, slower
+      // and noisy in the console).
+      "process.env.NODE_ENV": JSON.stringify(
+        isProd ? 'production' : 'development',
+      ),
       preventAssignment: true,
     }),
     babel({

@@ -114,25 +114,18 @@ export class RecurringAcceptModal extends Modal {
       text: `Add "${this.payee}" for ${this.total} to your ledger, or skip this occurrence.`,
     });
 
+    // Laid out by .ledger-recurring-accept-date in styles.css; the date field
+    // and the Today button keep only the width they need.
     const dateSetting = this.contentEl.createDiv({
       cls: 'ledger-recurring-accept-date',
     });
-    dateSetting.style.display = 'flex';
-    dateSetting.style.alignItems = 'center';
-    dateSetting.style.gap = '10px';
-    dateSetting.style.margin = '12px 0';
-    const dateLabel = dateSetting.createEl('label', { text: 'Date' });
-    dateLabel.style.flexShrink = '0';
+    dateSetting.createEl('label', { text: 'Date' });
     const dateInput = dateSetting.createEl('input', { type: 'date' });
-    // Keep the date field only as wide as the date itself needs.
-    dateInput.style.flex = '0 0 auto';
-    dateInput.style.width = 'auto';
     dateInput.value = this.defaultDate;
 
     // The due date of an overdue schedule can lie well in the past, so offer a
     // one-click way to date the transaction to the day it is actually added.
     const todayButton = dateSetting.createEl('button', { text: 'Today' });
-    todayButton.style.flex = '0 0 auto';
     todayButton.addEventListener('click', () => {
       dateInput.value = window.moment().format('YYYY-MM-DD');
     });
@@ -294,7 +287,7 @@ export class AddExpenseModal extends Modal {
       return;
     }
     this.closing = true;
-    this.containerEl.style.display = 'none';
+    this.containerEl.addClass('ledger-modal-hidden');
     window.setTimeout(() => super.close(), 0);
   }
 

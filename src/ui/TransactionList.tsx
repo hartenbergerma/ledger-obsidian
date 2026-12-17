@@ -41,7 +41,7 @@ import { InlineForm, NEW_KEY, useInlineEditor } from './InlineEditor';
 import { LinkPill } from './Link';
 import { RecurringPill } from './Recurring';
 import { TagPill } from './Tag';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 import React from 'react';
 import styled from 'styled-components';
 

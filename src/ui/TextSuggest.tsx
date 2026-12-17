@@ -77,8 +77,8 @@ export const TextSuggest: React.FC<
      * or its blur would commit the text typed before the suggestion was picked.
      */
     onEnter?: (value: string) => void;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } & FieldProps<string, any>
+    // The field works in any form, so the form's values stay unknown here.
+  } & FieldProps<string, unknown>
 > = (props): JSX.Element => {
   const displayCount = props.displayCount ?? 50;
   const freeText = props.newValueLabel !== undefined;

@@ -22,7 +22,7 @@ export const pickDeviceFile = (
     if (source === 'camera') {
       input.setAttribute('capture', 'environment');
     }
-    input.style.display = 'none';
+    input.addClass('ledger-hidden-file-input');
     document.body.appendChild(input);
 
     let settled = false;

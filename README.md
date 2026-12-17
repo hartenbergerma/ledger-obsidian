@@ -1,102 +1,190 @@
-# Ledger for Obsidian
+# Pocket Ledger
 
-Personal finance tracking and planning, from the comfort of Obsidian! All of
-your data is stored in plain text, and interoperable with any tool which
-supports the [Ledger CLI](https://www.ledger-cli.org). Stop giving away your
-personal financial information to online sites that sell your data. Store it
-safely in your Obsidian Vault instead.
+Track your money in Obsidian, in a plain text file you own. Pocket Ledger gives
+you a dashboard with charts, a quick form for new transactions, and recurring
+transactions. Your data stays in your vault, in the format of the
+[Ledger](https://www.ledger-cli.org) and [hledger](https://hledger.org)
+command line tools. No account, no cloud service, no lock-in.
+
+![The Pocket Ledger dashboard: accounts, net worth chart and transactions](resources/screenshots/dashboard.png)
 
 ## Features
 
-- [x] Widget to quickly input expenses.
-  - Use it with Obsidian Mobile to track expenses as they occur on the go!
-- [x] Auto suggest previous accounts and expenses to speed entry.
-  - Accounts declared with [`account` directives](https://hledger.org/hledger.html#account)
-    are suggested as well, and `type:` tags (e.g. `account Cash ; type: A`)
-    are used to categorize accounts for the expense, income, and transfer forms.
-  - Liability accounts are also suggested in the expense and income fields, and
-    additional "Add Split" lines suggest every account so you can enter more
-    complex transactions.
-  - Selecting a payee that has been used before automatically fills in the
-    account fields based on the most recently used accounts for that payee.
-- [x] Obsidian Protocol handling to quickly launch Obsidian and immediately record a transaction
-  - Create a Shortcut on mobile to `obsidian://ledger`
-- [x] Dashboard with net-worth and account visualizations, on desktop and mobile.
-- [x] Tag transactions to categorize them across accounts.
-  - Add a tag with the "Tag" button in the "Add to Ledger" form. It opens a
-    dropdown of the tags already in your file and lets you create a new one.
-  - Tags are stored as a `#tag` inside the transaction's comment (e.g.
-    `2021/12/25 Starbucks  ; morning coffee #treats`), so they remain compatible
-    with any memo text and with the Ledger CLI.
-  - Tagged transactions display their tag next to the payee in the transaction
-    list, and you can filter the list down to a single tag.
-- [x] Recurring transactions to track regular bills, subscriptions, and income.
-  - Turn any transaction into a recurring one with the recurring (↻) button in
-    the "Add to Ledger" form, next to the "Tag" button. Choose to repeat every
-    _N_ weeks (on a weekday) or months (on a day of the month).
-  - Optionally move the evaluation date onto the next working day when it lands
-    on a weekend or public holiday. Select your country under the plugin
-    settings ("Holiday Country") to control which holidays are observed.
-  - Recurring transactions are listed in their own "Recurring" section below the
-    transaction list, sorted by their next evaluation date. When one is due you
-    can add it to your ledger with a single click (with a confirmation), skip a
-    single occurrence, edit the schedule, or delete it.
-  - Transactions created from a recurring schedule are marked with the recurring
-    (↻) icon next to the payee in the transaction list.
-  - Schedules are stored in your ledger file using Ledger's periodic-transaction
-    (`~`) syntax, so they remain readable and compatible with the Ledger CLI and
-    hledger. New ones are placed under a `# recurring transactions` section just
-    before your transactions, but they are recognized wherever they appear in
-    the file (like hledger), with or without `#` section headings.
-- [ ] Reporting (In progress!)
-- [ ] Account reconciliation (planned soon!)
+**Dashboard**
 
-![Demo](https://raw.githubusercontent.com/tgrosinger/ledger-obsidian/main/resources/screenshots/demo.gif)
+- Net worth over time, plus the balance or the monthly profit and loss of any
+  accounts you pick
+- Last month, last year, all time or a custom range; the chart picks a fitting
+  resolution
+- Click a point or bar to list the transactions behind it
+- Every account with its current balance, grouped as a tree
 
-## More Info
+**Quick entry**
 
-For more information about Ledger, see the following resources:
+- One form for expenses, income and transfers, including splits across
+  several accounts
+- Smart, spelling-error tolerant suggestions for payees and accounts, based on
+  what you use most
+- Picking a payee you've used before fills in the accounts you used last time
+- Built for the keyboard: Enter moves to the next field, Ctrl/⌘+Enter saves
+- Edit or delete any transaction right in the list
 
-- <https://www.ledger-cli.org>
-- <https://plaintextaccounting.org>
+**Search and tags**
 
-## Available Commands
+- Typo-tolerant search over payees and memos
+- Tag transactions (for example `#vacation`) and filter by tag with one click
+- Filter the charts and lists by account
 
-You can run these commands from the Obsidian Command Palette to quickly access
-features of the Ledger plugin.
+**Recurring transactions**
 
-`Add to Ledger`
+- Rent, salary, subscriptions: repeat every few weeks or months
+- Optionally move a date that falls on a weekend or public holiday to the next
+  working day (choose your country in the settings)
+- Add or skip a due transaction with one click
+- See your average monthly recurring income and expenses
 
-Open a window to input details for a new transaction. The details will be stored
-to your default Ledger file configured in the settings.
+**Attachments**
 
-`Open Ledger dashboard`
+- Attach a receipt or document to a transaction: a file from your device, a
+  photo (or the camera on your phone), or a file already in your vault
 
-Switch your current window to the Ledger Dashboard. The dashboard will show you
-transactions for the default zledger file configured in the settings.
-Alternatively, you can also click on any `.ledger` file in the File Explorer to
-view that file in the dashboard.
+**Desktop and mobile**
 
-`Reset Ledger Tutorial progress`
+- Works on desktop, tablet and phone, with layouts that adapt to the space
+  available
+- On phones the form opens as a sheet that stays above the keyboard
+- Record a purchase in seconds from your home screen with a shortcut to
+  `obsidian://ledger`
 
-Want to see the tutorial again? This will reset your progress so the tutorial
-will be shown again the next time you open the dashboard.
+**Plain text you own**
 
-## Screenshots
+- Everything lives in one text file in your vault, readable by Ledger and
+  hledger
+- Any file extension works (`.ledger`, `.journal`, `.md`, …)
+- Renaming or moving the file, or an attached file, keeps everything linked
 
-![Ledger Dashboard](https://raw.githubusercontent.com/tgrosinger/ledger-obsidian/main/resources/screenshots/ledger-dashboard.png)
+![Food and transport spending per month, with October selected and its transactions listed](resources/screenshots/account-chart.png)
 
-![Add Transaction to Ledger](https://raw.githubusercontent.com/tgrosinger/ledger-obsidian/main/resources/screenshots/add-to-ledger.png)
+![The add transaction form suggesting "Corner Grocery" for the misspelled "grocry"](resources/screenshots/add-transaction.png)
 
-![Add Transaction to Ledger from mobile](https://raw.githubusercontent.com/tgrosinger/ledger-obsidian/main/resources/screenshots/mobile-add-expense.png)
+![Color-coded transaction cards and the recurring transactions with a due payment](resources/screenshots/lists.png)
 
-## Pricing
+![Pocket Ledger on a phone: the dashboard and the add transaction sheet](resources/screenshots/mobile.png)
 
-This plugin is currently provided for free, however will possibly become a paid
-plugin once feature complete. If you would like to say thanks or help support
-continued development, feel free to send a little my way through one of the
-following methods:
+## Getting started
 
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/tgrosinger?style=social)](https://github.com/sponsors/tgrosinger)
-[![Paypal](https://img.shields.io/badge/paypal-tgrosinger-yellow?style=social&logo=paypal)](https://paypal.me/tgrosinger)
-[<img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="BuyMeACoffee" width="100">](https://www.buymeacoffee.com/tgrosinger)
+1. Install Pocket Ledger from **Settings → Community plugins**. Until it is
+   listed there, install it with [BRAT](https://github.com/TfTHacker/obsidian42-brat)
+   (`hartenbergerma/pocket-ledger`), or copy `main.js`, `manifest.json` and
+   `styles.css` from the
+   [latest release](https://github.com/hartenbergerma/pocket-ledger/releases)
+   into `.obsidian/plugins/pocket-ledger/` in your vault.
+2. In the plugin settings, set your currency symbol and the path of your ledger
+   file (default: `transactions.ledger`). If the file doesn't exist yet, Pocket
+   Ledger creates it with a short example.
+3. Open the dashboard with the chart icon in the ribbon, or open the ledger
+   file itself. Add transactions with the ribbon's ledger icon, the round
+   ledger button above the transaction list, or the command palette.
+
+## Setting up your accounts
+
+Ledger accounts are names with colons, from general to specific, like
+`Expenses:Food:Groceries`. Pocket Ledger tells accounts apart by their first
+part, so put each account under one of these four:
+
+| Top level     | For                               | Example                   |
+| ------------- | --------------------------------- | ------------------------- |
+| `Assets`      | what you own: bank accounts, cash | `Assets:Checking`         |
+| `Liabilities` | what you owe: credit cards, loans | `Liabilities:Credit Card` |
+| `Income`      | where money comes from            | `Income:Salary`           |
+| `Expenses`    | what you spend money on           | `Expenses:Food:Groceries` |
+
+Your net worth is your assets minus what you owe. A transaction counts as
+income when it uses an `Income` account, as an expense when it uses an
+`Expenses` account, and as a transfer otherwise (e.g. paying off the credit
+card).
+
+Using other names, such as `Ausgaben` instead of `Expenses`? Set the
+**account prefixes** in the settings to your top-level names: the full names,
+not aliases. Account types declared in the file (`account Ausgaben ; type: X`)
+are read too, but the prefixes decide what counts as income or an expense, so
+keep them in sync.
+
+To start, record what you have today in one transaction against an equity
+account:
+
+```ledger
+2026-01-01 Opening balances
+    Assets:Checking            $3200.00
+    Assets:Savings             $8500.00
+    Liabilities:Credit Card    $-420.00
+    Equity:Opening Balances
+```
+
+The last line has no amount, so it takes whatever balances the transaction.
+Money you owe is negative. An account shows up in the suggestions once a
+transaction uses it, or once you declare it (`account Expenses:Pets`).
+
+## Commands
+
+| Command                         | What it does                                       |
+| ------------------------------- | -------------------------------------------------- |
+| Pocket Ledger: Add transaction  | Opens the form to add a transaction                |
+| Pocket Ledger: Open dashboard   | Shows the dashboard for your ledger file           |
+| Pocket Ledger: Reset tutorial   | Shows the short dashboard tour again (desktop)     |
+
+To edit the file as text, use the pencil icon at the top of the dashboard.
+Switching back to reading view returns to the dashboard.
+
+## Settings
+
+- **Currency symbol**: put in front of every amount, e.g. `$` or `€`.
+- **Ledger file**: the file Pocket Ledger reads and writes.
+- **Attachment folder**: where attached files are saved. Empty means Obsidian's
+  attachment folder plus `/ledger`.
+- **Account prefixes**: your top-level account names (default `Assets`,
+  `Expenses`, `Income`, `Liabilities`); see
+  [Setting up your accounts](#setting-up-your-accounts).
+- **Account name segments**: show account names in full, or only their last
+  parts (`Food:Groceries` instead of `Expenses:Food:Groceries`).
+- **Holiday country**: whose public holidays count when a recurring
+  transaction moves to the next working day.
+
+## How your data is stored
+
+Transactions are written in the usual Ledger format. Pocket Ledger keeps its
+extras in places the Ledger tools ignore or understand:
+
+```ledger
+; Account types, as in hledger, decide which accounts the form suggests
+account Assets       ; type: A
+account Expenses     ; type: X
+
+; A recurring transaction (Ledger's periodic transaction syntax)
+~ every 1st day of month    Maple Court Apartments    ; recur:k7m2p9qa next:2027-01-01 int:1 unit:month dom:1 workday:no
+    Expenses:Housing:Rent    $1650.00
+    Assets:Checking
+
+; A tag and an attachment live in the transaction's comment
+2026-04-11 Hardware Hub    ; cordless drill #home [[Attachments/ledger/receipt.png]]
+    Expenses:Home:Tools    $149.00
+    Liabilities:Credit Card
+```
+
+You can keep editing the file by hand or with other tools; the dashboard
+updates when the file changes. Pocket Ledger handles the common parts of the
+format (transactions, comments, aliases, account declarations and periodic
+transactions) with one currency symbol. Lines it can't read are listed on the
+dashboard instead of being dropped.
+
+New to plain text accounting? <https://plaintextaccounting.org> is a good
+place to start.
+
+## Credits
+
+Pocket Ledger is a fork of [Ledger for Obsidian](https://github.com/tgrosinger/ledger-obsidian)
+by Tony Grosinger.
+
+## License
+
+[GPL-3.0](LICENSE)

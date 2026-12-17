@@ -167,7 +167,7 @@ export class LedgerModifier {
       'Delete',
       () => {
         const link = getTransactionLink(tx);
-        this.deleteTransaction(tx).then(() => {
+        void this.deleteTransaction(tx).then(() => {
           if (link) {
             this.promptTrashUnusedLink(link, tx);
           }
@@ -332,10 +332,10 @@ export class LedgerModifier {
       total,
       dueDate,
       (dateISO: string) => {
-        this.acceptRecurring(rt, dateISO);
+        void this.acceptRecurring(rt, dateISO);
       },
       () => {
-        this.skipRecurring(rt);
+        void this.skipRecurring(rt);
       },
     ).open();
   }
@@ -354,7 +354,7 @@ export class LedgerModifier {
       `Are you sure you want to delete the recurring transaction "${rt.payee}"? This cannot be undone.`,
       'Delete',
       () => {
-        this.deleteRecurring(rt);
+        void this.deleteRecurring(rt);
         onDeleted?.();
       },
     ).open();
@@ -398,7 +398,7 @@ export class LedgerModifier {
       new Notice(`Linked file not found: ${path}`);
       return;
     }
-    this.plugin.app.workspace.openLinkText(
+    void this.plugin.app.workspace.openLinkText(
       path,
       this.ledgerFile.path,
       !Platform.isMobile,
@@ -434,7 +434,7 @@ export class LedgerModifier {
       `"${file.name}" is no longer linked to any transaction. Move it to the trash?`,
       'Move to trash',
       () => {
-        this.trashFile(file);
+        void this.trashFile(file);
       },
       'Keep file',
     ).open();

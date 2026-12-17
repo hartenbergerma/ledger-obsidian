@@ -119,7 +119,7 @@ export const InlineEditorProvider: React.FC<{
           switchTo(key);
           return;
         }
-        confirmDiscard().then((discard) => {
+        void confirmDiscard().then((discard) => {
           if (discard) {
             switchTo(key);
           }

@@ -1,7 +1,7 @@
 import { IntervalPeriod } from './date-utils';
 import { getWithDefault, roundCents } from './generic-utils';
 import { EnhancedTransaction } from './parser';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 
 export type ChartData = {
   x: string | number | Date;

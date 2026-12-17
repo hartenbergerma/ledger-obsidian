@@ -59,19 +59,21 @@ export default class LedgerPlugin extends Plugin {
   private renameQueue: Promise<void> = Promise.resolve();
 
   public async onload(): Promise<void> {
-    console.log('ledger: Loading plugin v' + this.manifest.version);
-
     this.txCacheSubscriptions = [];
 
     await this.loadSettings();
     this.addSettingTab(new SettingsTab(this));
 
     addIcon('ledger', billIcon);
-    this.addRibbonIcon('ledger', 'Add to Ledger', async () => {
+    this.addRibbonIcon('ledger', 'Add transaction', async () => {
       const ledgerFile = await this.createLedgerFileIfMissing();
       new LedgerModifier(this, ledgerFile).openExpenseModal('new');
     });
-    this.addRibbonIcon('trending-up', 'Open Ledger', this.openLedgerDashboard);
+    this.addRibbonIcon(
+      'trending-up',
+      'Open ledger dashboard',
+      this.openLedgerDashboard,
+    );
 
     this.registerObsidianProtocolHandler('ledger', this.handleProtocolAction);
 
@@ -81,12 +83,18 @@ export default class LedgerPlugin extends Plugin {
     // are viewable at all. The dashboard is reserved for the single configured
     // ledger file, which the setViewState patch below routes into the Ledger
     // view; files that merely share the extension are left as text.
-    this.registerExtensions(['ledger'], 'markdown');
+    // Another plugin may already have claimed the extension; the ledger file
+    // still opens as the dashboard then, through the setViewState patch.
+    try {
+      this.registerExtensions(['ledger'], 'markdown');
+    } catch (e) {
+      console.error('ledger: could not register the .ledger extension', e);
+    }
 
     this.registerEvent(
       this.app.vault.on('modify', (file: TAbstractFile) => {
         if (file.path === this.settings.ledgerFile) {
-          this.updateTransactionCache();
+          void this.updateTransactionCache();
         }
       }),
     );
@@ -131,7 +139,7 @@ export default class LedgerPlugin extends Plugin {
       }),
     );
 
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the patched methods below get the leaf as `this`, so the plugin needs another name
     const self = this;
 
     // The configured ledger file (and only that file, regardless of extension)
@@ -210,25 +218,6 @@ export default class LedgerPlugin extends Plugin {
         },
       }),
     );
-    /*
-    let addedOnce = false;
-    this.register(
-      around(MarkdownView.prototype, {
-        addAction(next) {
-          return function (icon, title, callback) {
-            console.log('Add actions called: ' + title);
-            if (!addedOnce) {
-              addedOnce = true;
-              this.addAction('ledger', 'testing', () => {
-                console.log('clicked!');
-              });
-            }
-            return next.call(icon, title, callback);
-          };
-        },
-      }),
-    );
-    */
     this.register(
       around(MarkdownView.prototype, {
         onMoreOptionsMenu(next) {
@@ -241,7 +230,7 @@ export default class LedgerPlugin extends Plugin {
                     .setIcon('ledger')
                     .onClick(() => {
                       const state = this.leaf.view.getState();
-                      this.leaf.setViewState({
+                      void this.leaf.setViewState({
                         type: LedgerViewType,
                         state: { file: state.file },
                         popstate: true,
@@ -257,8 +246,8 @@ export default class LedgerPlugin extends Plugin {
     );
 
     this.addCommand({
-      id: 'ledger-add-transaction',
-      name: 'Add to Ledger',
+      id: 'add-transaction',
+      name: 'Add transaction',
       icon: 'ledger',
       callback: async () => {
         const ledgerFile = await this.createLedgerFileIfMissing();
@@ -267,24 +256,24 @@ export default class LedgerPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: 'ledger-open-dashboard',
-      name: 'Open Ledger',
+      id: 'open-dashboard',
+      name: 'Open dashboard',
       icon: 'ledger',
       callback: this.openLedgerDashboard,
     });
 
     this.addCommand({
-      id: 'ledger-intro-tutorial',
-      name: 'Reset Ledger Tutorial progress',
+      id: 'reset-tutorial',
+      name: 'Reset tutorial',
       icon: 'ledger',
       callback: () => {
         this.settings.tutorialIndex = 0;
-        this.saveData(this.settings);
+        void this.saveData(this.settings);
       },
     });
 
     this.app.workspace.onLayoutReady(() => {
-      this.updateTransactionCache();
+      void this.updateTransactionCache();
       // The ledger file opens as the dashboard by default. A restored session
       // can bring it back as raw Markdown instead (e.g. it was left in edit
       // mode when Obsidian closed), and no file-open event fires for views
@@ -365,17 +354,18 @@ export default class LedgerPlugin extends Plugin {
   };
 
   public readonly createLedgerFileIfMissing = async (): Promise<TFile> => {
-    let ledgerTFile = this.app.vault
-      .getFiles()
-      .find((file) => file.path === this.settings.ledgerFile);
-    if (!ledgerTFile) {
-      ledgerTFile = await this.app.vault.create(
-        this.settings.ledgerFile,
-        this.generateLedgerFileExampleContent(),
-      );
-      await this.updateTransactionCache();
+    const existing = this.app.vault.getAbstractFileByPath(
+      this.settings.ledgerFile,
+    );
+    if (existing instanceof TFile) {
+      return existing;
     }
-    return ledgerTFile;
+    const created = await this.app.vault.create(
+      this.settings.ledgerFile,
+      this.generateLedgerFileExampleContent(),
+    );
+    await this.updateTransactionCache();
+    return created;
   };
 
   /**
@@ -405,22 +395,13 @@ export default class LedgerPlugin extends Plugin {
 
   private async loadSettings(): Promise<void> {
     this.settings = settingsWithDefaults(await this.loadData());
-    this.saveData(this.settings);
+    void this.saveData(this.settings);
   }
 
   private readonly openLedgerDashboard = async (): Promise<void> => {
-    let leaf = this.app.workspace.activeLeaf;
-    if (!leaf) {
-      new Notice('Unable to find active leaf');
-      return;
-    }
-
-    if (leaf.getViewState().pinned) {
-      leaf = this.app.workspace.splitActiveLeaf('horizontal');
-    }
-
     const ledgerTFile = await this.createLedgerFileIfMissing();
-    leaf.openFile(ledgerTFile);
+    // An existing leaf that may navigate (not pinned), or a new one.
+    await this.app.workspace.getLeaf(false).openFile(ledgerTFile);
   };
 
   private readonly generateLedgerFileExampleContent = (): string =>
@@ -460,15 +441,14 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
 ; of the Ledger CLI functionality is supported by this plugin.
 ;     https://www.ledger-cli.org
 
-; You can add transactions here easily using the "Add to Ledger"
-; Command in Obsidian. You can even make a shortcut to it on your
-; mobile phone homescreen. See the README for more information.
+; You can add transactions here easily using the "Add transaction"
+; command in Obsidian. You can even make a shortcut to it on your
+; mobile phone homescreen. See the README for more information:
+;     https://github.com/hartenbergerma/pocket-ledger
 
-; If you have questions, please use the Github discussions:
-;     https://github.com/tgrosinger/ledger-obsidian/discussions/landing
-; If you encounter issues, please search the existing Github issues,
-; and create a new one if your issue has not already been solved.
-;     https://github.com/tgrosinger/ledger-obsidian/issues
+; If you have questions or run into a problem, please search the
+; existing GitHub issues, and create a new one if needed:
+;     https://github.com/hartenbergerma/pocket-ledger/issues
 `;
 
   /**
@@ -477,7 +457,6 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
    * be replaced. Subscriptions will be notified with the new txCache.
    */
   private readonly updateTransactionCache = async (): Promise<void> => {
-    console.debug('ledger: Updating the transaction cache');
     this.txCache = await getTransactionCache(
       this.app.metadataCache,
       this.app.vault,
@@ -508,14 +487,11 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
     if (!file || file.path !== this.settings.ledgerFile) {
       return;
     }
-    const leaf = this.app.workspace.activeLeaf;
-    if (!leaf || !(leaf.view instanceof MarkdownView)) {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (!view || view.file?.path !== this.settings.ledgerFile) {
       return;
     }
-    if (leaf.view.file?.path !== this.settings.ledgerFile) {
-      return;
-    }
-    leaf.setViewState({
+    void view.leaf.setViewState({
       type: LedgerViewType,
       state: { file: this.settings.ledgerFile },
       popstate: true,
@@ -530,11 +506,12 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
    * and the dashboard is the file's reading view.
    */
   private readonly maybeShowDashboardOnReadingMode = (): void => {
-    const leaf = this.app.workspace.activeLeaf;
-    if (!leaf || leaf.view.getViewType() !== 'markdown') {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (!view) {
       return;
     }
-    const state = leaf.view.getState();
+    const leaf = view.leaf;
+    const state = view.getState();
     if (state?.file !== this.settings.ledgerFile) {
       return;
     }
@@ -544,7 +521,7 @@ ${window.moment().format('YYYY-MM-DD')} Starting Balances
     // Returning to the dashboard ends this leaf's raw-editing session, so
     // future opens of the ledger file in it become the dashboard again.
     this.markdownOverrides.delete(leafIdOf(leaf));
-    leaf.setViewState({
+    void leaf.setViewState({
       type: LedgerViewType,
       state: { file: state.file },
       popstate: true,

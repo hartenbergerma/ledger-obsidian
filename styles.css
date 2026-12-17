@@ -766,14 +766,58 @@ Settings Page
   border-color: var(--text-error) !important;
 }
 
-.ledger-donation {
-  width: 70%;
-  margin: 0 auto;
-  text-align: center;
+/*
+Date row of the "Add or skip recurring transaction" dialog (modals.ts)
+*/
+
+.ledger-recurring-accept-date {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
 }
 
-.ledger-donate-button {
-  margin: 10px;
+.ledger-recurring-accept-date > * {
+  flex: 0 0 auto;
+}
+
+.ledger-recurring-accept-date > input {
+  width: auto;
+}
+
+/* A form modal that is closing: hidden at once (closeNow in modals.ts). */
+.modal-container.ledger-modal-hidden {
+  display: none;
+}
+
+/* The off-screen file picker used to attach files (attachments.ts). */
+.ledger-hidden-file-input {
+  display: none;
+}
+
+/*
+Two-line chart axis labels (see splitXAxisLabel in chartInteraction.ts)
+*/
+
+/* !important: these replace inline styles, which outranked Chartist's and
+   the theme's label rules. */
+.ledger-two-line-label {
+  display: block !important;
+  text-align: center !important;
+}
+
+.ledger-two-line-label-shift {
+  transform: translateX(-50%) !important;
+}
+
+/* Y-axis labels: right-aligned against the plot and centered on their tick
+   (see alignYAxisLabel in chartInteraction.ts). */
+.ledger-y-axis-label {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  text-align: right !important;
+  white-space: nowrap !important;
 }
 
 /*

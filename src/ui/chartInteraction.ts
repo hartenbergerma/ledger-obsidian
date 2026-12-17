@@ -1,6 +1,6 @@
 import { Interval, IntervalPeriod } from '../date-utils';
 import Chartist from 'chartist';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 import { Platform } from 'obsidian';
 import React from 'react';
 
@@ -202,13 +202,15 @@ export const splitXAxisLabel = (dpoint: any): boolean => {
     // text with two lines and center it on the tick.
     const content = el.firstElementChild as HTMLElement | null;
     if (content) {
-      content.innerHTML = `${top}<br>${bottom}`;
-      content.style.display = 'block';
-      content.style.textAlign = 'center';
-      // Only line charts need the half-width shift (see doc comment above).
-      if (el.closest('.ct-chart-line')) {
-        content.style.transform = 'translateX(-50%)';
-      }
+      content.textContent = '';
+      content.append(top, document.createElement('br'), bottom);
+      // Centered on its tick by .ledger-two-line-label in styles.css; only
+      // line charts need the half-width shift (see doc comment above).
+      content.classList.add('ledger-two-line-label');
+      content.classList.toggle(
+        'ledger-two-line-label-shift',
+        el.closest('.ct-chart-line') !== null,
+      );
     }
     return true;
   }
@@ -280,14 +282,11 @@ export const alignYAxisLabel = (dpoint: any): boolean => {
 
     // The label content is the <span> child of the foreignObject. Right-align
     // it within its (offset-wide) box so it hugs the left edge of the plot.
+    // The alignment comes from .ledger-y-axis-label in styles.css.
     const content = el.firstElementChild as HTMLElement | null;
     if (content) {
       content.style.height = `${Y_LABEL_HEIGHT}px`;
-      content.style.display = 'flex';
-      content.style.alignItems = 'center';
-      content.style.justifyContent = 'flex-end';
-      content.style.textAlign = 'right';
-      content.style.whiteSpace = 'nowrap';
+      content.classList.add('ledger-y-axis-label');
     }
     return true;
   }

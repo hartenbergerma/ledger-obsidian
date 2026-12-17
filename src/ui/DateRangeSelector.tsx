@@ -1,6 +1,6 @@
 import { DateRange, dateRangeOptions } from '../date-utils';
 import { Button, DatePicker } from './SharedStyles';
-import { Moment } from 'moment';
+import type { Moment } from 'moment';
 import React from 'react';
 import styled from 'styled-components';
 
