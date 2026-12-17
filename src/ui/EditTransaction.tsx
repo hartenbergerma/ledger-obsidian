@@ -42,15 +42,19 @@ import {
 import { LinkFormValue, LinkSelect } from './Link';
 import {
   defaultRecurringValue,
+  recurringDefaultsFor,
+  RecurringField,
   RecurringFormValue,
-  RecurringSelect,
+  RepeatChip,
 } from './Recurring';
 import { TagSelect } from './Tag';
 import { TextSuggest } from './TextSuggest';
+import { TimedNote } from './TimedNote';
 import { ensureVisible, onVisibleAreaChange } from './viewport';
 import { Field, FieldArray, Form, Formik, FormikProps } from 'formik';
 import { union } from 'lodash';
 import { err, ok, Result } from 'neverthrow';
+import { Platform } from 'obsidian';
 import React from 'react';
 
 /*
@@ -165,6 +169,51 @@ const DirtyReporter: React.FC<{
   return null;
 };
 
+/**
+ * RepeatDateFollower keeps a freshly turned-on recurrence on the transaction
+ * date's day while the date changes, until the user picks a schedule of their
+ * own (`follow` is then false).
+ */
+const RepeatDateFollower: React.FC<{
+  date: string;
+  recurring: RecurringFormValue;
+  follow: boolean;
+  onChange: (value: RecurringFormValue) => void;
+}> = ({ date, recurring, follow, onChange }): null => {
+  React.useEffect(() => {
+    if (!follow || !recurring.enabled) {
+      return;
+    }
+    const next = recurringDefaultsFor(date, recurring);
+    if (
+      next.dayOfMonth !== recurring.dayOfMonth ||
+      next.weekday !== recurring.weekday
+    ) {
+      onChange(next);
+    }
+  }, [date, follow, recurring, onChange]);
+  return null;
+};
+
+/** patternOf returns the schedule pattern set in the form's Repeat row. */
+const patternOf = (r: RecurringFormValue): SchedulePattern => ({
+  intervalCount: r.intervalCount,
+  unit: r.unit,
+  weekday: r.unit === 'week' ? r.weekday : undefined,
+  dayOfMonth: r.unit === 'month' ? r.dayOfMonth : undefined,
+});
+
+/**
+ * scheduleSettingsChanged returns true when the Repeat row no longer matches
+ * the schedule: a different pattern, or Workdays turned on or off.
+ */
+const scheduleSettingsChanged = (
+  schedule: RecurringTransaction,
+  r: RecurringFormValue,
+): boolean =>
+  schedulePatternChanged(schedule, patternOf(r)) ||
+  schedule.adjustToWorkday !== r.adjustToWorkday;
+
 /* ---------- Icons (24x24, drawn like Obsidian's own line icons) ---------- */
 
 const Icon: React.FC<{ size?: number; className?: string }> = ({
@@ -254,14 +303,6 @@ const TrashIcon = (): JSX.Element => (
   </Icon>
 );
 
-const InfoIcon = (): JSX.Element => (
-  <Icon size={14}>
-    <circle cx="12" cy="12" r="10" />
-    <path d="M12 16v-4" />
-    <path d="M12 8h.01" />
-  </Icon>
-);
-
 /* ---------- Small inputs ---------- */
 
 /**
@@ -276,6 +317,8 @@ const AmountInput: React.FC<{
   ariaLabel: string;
   className?: string;
   inputRef?: React.Ref<HTMLInputElement>;
+  // Called for Enter (without Ctrl/Cmd) instead of submitting the form.
+  onEnter?: () => void;
 }> = (props): JSX.Element => (
   <input
     ref={props.inputRef}
@@ -289,8 +332,29 @@ const AmountInput: React.FC<{
     aria-label={props.ariaLabel}
     onChange={(e) => props.onChange(normalizeAmountInput(e.target.value))}
     onBlur={() => props.onChange(formatAmountInput(props.value))}
+    onKeyDown={(e) => {
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && props.onEnter) {
+        e.preventDefault();
+        props.onEnter();
+      }
+    }}
   />
 );
+
+const saveShortcut = Platform.isMacOS ? '⌘↵' : 'Ctrl+Enter';
+
+/** isAmount returns true for a value the amount fields accept as a number. */
+const isAmount = (value: string): boolean =>
+  value.trim() !== '' && !Number.isNaN(parseFloat(value));
+
+/**
+ * focusSoon focuses an element once the current key press has been handled
+ * and the form has re-rendered (see TextSuggest's onEnter). The element is
+ * looked up only then, as a picked payee can replace the account lines.
+ */
+const focusSoon = (target: () => HTMLElement | null | undefined): void => {
+  window.setTimeout(() => target()?.focus(), 0);
+};
 
 export const EditTransaction: React.FC<{
   currencySymbol: string;
@@ -350,9 +414,10 @@ export const EditTransaction: React.FC<{
     recurringSource?.id ?? instanceScheduleId ?? makeRecurId(),
   );
 
-  // Recurring marker tags already on the transaction, preserved when the form is
-  // saved without recurrence enabled so an instance does not silently lose its
-  // marker.
+  // Recurring marker tags already on the transaction. A save without Repeat
+  // keeps them (e.g. the marker of a schedule that was deleted), except when
+  // Repeat was turned off on an instance of a schedule: that detaches the
+  // transaction (see the non-recurring save below).
   const preservedRecurringTags = getTransactionTags(props.initialState).filter(
     isRecurringTag,
   );
@@ -450,6 +515,12 @@ export const EditTransaction: React.FC<{
   // Whether the memo rows are shown under every To line (the Memo chip
   // toggles this). Lines that have a memo always show theirs.
   const [memosOpen, setMemosOpen] = React.useState(false);
+  // Counts the changes to the schedule made while editing one of its
+  // transactions, to show the note that saving updates the schedule.
+  const [scheduleEdits, setScheduleEdits] = React.useState(0);
+  // True while a recurrence that was just turned on still follows the date
+  // field (see RepeatDateFollower).
+  const repeatFollowsDate = React.useRef(false);
   // Lines whose memo row stays visible while the form is open, so clearing a
   // memo while typing does not hide its field. Reset when memos are hidden.
   const [memoShown, setMemoShown] = React.useState<Set<number>>(
@@ -467,7 +538,12 @@ export const EditTransaction: React.FC<{
   // The line whose account field should get focus after it was added.
   const [focusLineId, setFocusLineId] = React.useState<number | null>(null);
   const lineInputs = React.useRef(new Map<number, HTMLInputElement>());
+  // The amount fields of a split's To lines, by line id.
+  const lineAmountInputs = React.useRef(new Map<number, HTMLInputElement>());
   const amountRef = React.useRef<HTMLInputElement | null>(null);
+  const payeeRef = React.useRef<HTMLInputElement | null>(null);
+  const fromRef = React.useRef<HTMLInputElement | null>(null);
+  const submitRef = React.useRef<HTMLButtonElement | null>(null);
 
   React.useEffect(() => {
     if (focusLineId !== null) {
@@ -805,18 +881,7 @@ export const EditTransaction: React.FC<{
 
           // When the recurrence toggle is on, save a recurring transaction.
           if (values.recurring.enabled) {
-            const period: SchedulePattern = {
-              intervalCount: values.recurring.intervalCount,
-              unit: values.recurring.unit,
-              weekday:
-                values.recurring.unit === 'week'
-                  ? values.recurring.weekday
-                  : undefined,
-              dayOfMonth:
-                values.recurring.unit === 'month'
-                  ? values.recurring.dayOfMonth
-                  : undefined,
-            };
+            const period = patternOf(values.recurring);
             const recurId = recurIdRef.current;
 
             // Whether the recurrence pattern differs from the schedule this form
@@ -878,12 +943,12 @@ export const EditTransaction: React.FC<{
 
             // --- Editing a transaction that is already an instance of a
             // schedule. --- Edits to the transaction stay on that transaction
-            // only. The schedule is left untouched unless its recurrence pattern
-            // was changed here, in which case only the pattern (and resulting
-            // next date) are updated — never the schedule's own payee, amounts
-            // or memo.
+            // only. The schedule is left untouched unless its settings (pattern
+            // or Workdays) were changed here, in which case only those (and
+            // the resulting next date) are updated — never the schedule's own
+            // payee, amounts or memo.
             if (props.operation === 'modify' && linkedRecurring) {
-              if (patternChanged) {
+              if (scheduleSettingsChanged(linkedRecurring, values.recurring)) {
                 // The instance being edited counts with its new date, since
                 // it is saved together with the schedule.
                 const otherInstances = lastInstanceDate(
@@ -899,11 +964,14 @@ export const EditTransaction: React.FC<{
                   ...linkedRecurring,
                   ...period,
                   adjustToWorkday: values.recurring.adjustToWorkday,
-                  nextDate: rescheduleNextDate(
-                    linkedRecurring.nextDate,
-                    period,
-                    { todayISO, lastInstanceISO },
-                  ),
+                  // Only a new pattern moves the next date; turning Workdays
+                  // on or off keeps it.
+                  nextDate: patternChanged
+                    ? rescheduleNextDate(linkedRecurring.nextDate, period, {
+                        todayISO,
+                        lastInstanceISO,
+                      })
+                    : linkedRecurring.nextDate,
                 };
                 props.updater
                   .makeTransactionRecurring(
@@ -969,12 +1037,20 @@ export const EditTransaction: React.FC<{
             return;
           }
 
-          // Non-recurring save. Preserve any existing recurring marker tags so a
-          // recurring instance edited without changing its recurrence keeps its
-          // marker.
+          // A schedule from the recurring list, saved with Repeat off: delete
+          // the schedule. It has no transaction line to update.
+          if (recurringEdit) {
+            props.updater.deleteRecurring(recurringEdit).then(done);
+            return;
+          }
+
+          // Non-recurring save. An instance of a schedule opens with Repeat on,
+          // so getting here with one means Repeat was turned off: drop its
+          // marker, making it a one-off, while the schedule carries on. Other
+          // transactions keep whatever marker they have.
           const comment = formatComment(
             memo,
-            [...userTags, ...preservedRecurringTags],
+            [...userTags, ...(linkedRecurring ? [] : preservedRecurringTags)],
             link,
           );
 
@@ -1016,6 +1092,9 @@ export const EditTransaction: React.FC<{
       >
         {(formik) => {
           const { values } = formik;
+          const setRecurring = (recurring: RecurringFormValue): void => {
+            formik.setFieldValue('recurring', recurring);
+          };
           const lines = values.lines;
           const fromIndex = lines.length - 1;
           const toCount = lines.length - 1;
@@ -1052,6 +1131,36 @@ export const EditTransaction: React.FC<{
             }
           };
 
+          /*
+           * Enter moves on once the field holds a valid value: amount, payee,
+           * From, each To line (and its amount in a split), then the Add/Save
+           * button. With an invalid value it stays put.
+           */
+          const afterToLine = (index: number): void => {
+            const next = lines[index + 1];
+            focusSoon(() =>
+              index + 1 < toCount
+                ? lineInputs.current.get(next.id)
+                : submitRef.current,
+            );
+          };
+          const enterOnAccount = (
+            index: number,
+            isFrom: boolean,
+            value: string,
+          ): void => {
+            if (value.trim() === '') {
+              return;
+            }
+            if (isFrom) {
+              focusSoon(() => lineInputs.current.get(lines[0].id));
+            } else if (multi) {
+              focusSoon(() => lineAmountInputs.current.get(lines[index].id));
+            } else {
+              afterToLine(index);
+            }
+          };
+
           const accountField = (
             index: number,
             isFrom: boolean,
@@ -1078,7 +1187,13 @@ export const EditTransaction: React.FC<{
                   } else {
                     lineInputs.current.delete(line.id);
                   }
+                  if (isFrom) {
+                    fromRef.current = el;
+                  }
                 }}
+                onEnter={(value: string) =>
+                  enterOnAccount(index, isFrom, value)
+                }
                 onSelectValue={(value: string) => {
                   if (value !== line.account) {
                     accountsTouched.current = true;
@@ -1127,6 +1242,15 @@ export const EditTransaction: React.FC<{
             <Form
               className={`ledger-form-grid${multi ? ' is-multi' : ''}`}
               onKeyDown={(e) => {
+                // Ctrl/Cmd+Enter saves from any field. Blurring first commits
+                // what is typed into a suggest field; the save then waits for
+                // that to reach the form's values.
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  (document.activeElement as HTMLElement | null)?.blur();
+                  window.setTimeout(() => formik.submitForm(), 0);
+                  return;
+                }
                 if (
                   e.key === 'Escape' &&
                   variant === 'inline' &&
@@ -1186,6 +1310,11 @@ export const EditTransaction: React.FC<{
                     placeholder="0.00"
                     value={values.total}
                     onChange={(v) => formik.setFieldValue('total', v)}
+                    onEnter={() => {
+                      if (isAmount(values.total)) {
+                        focusSoon(() => payeeRef.current);
+                      }
+                    }}
                   />
                 </div>
                 <div className={`ledger-field ledger-date${hasError('date')}`}>
@@ -1214,6 +1343,17 @@ export const EditTransaction: React.FC<{
                   onSelectValue={(payee: string) =>
                     autofillAccounts(formik, payee.trim(), intent)
                   }
+                  inputRef={(el: HTMLInputElement | null) => {
+                    payeeRef.current = el;
+                  }}
+                  onEnter={(payee: string) => {
+                    if (
+                      payee.trim() !== '' ||
+                      !payeeRequired(values.txType)
+                    ) {
+                      focusSoon(() => fromRef.current);
+                    }
+                  }}
                 />
               </div>
 
@@ -1256,6 +1396,28 @@ export const EditTransaction: React.FC<{
                                         v,
                                       )
                                     }
+                                    inputRef={(el) => {
+                                      if (el) {
+                                        lineAmountInputs.current.set(
+                                          line.id,
+                                          el,
+                                        );
+                                      } else {
+                                        lineAmountInputs.current.delete(
+                                          line.id,
+                                        );
+                                      }
+                                    }}
+                                    // Left empty, the line shares what is
+                                    // left of the total.
+                                    onEnter={() => {
+                                      if (
+                                        line.amount === '' ||
+                                        isAmount(line.amount)
+                                      ) {
+                                        afterToLine(i);
+                                      }
+                                    }}
                                   />
                                 </div>
                                 <button
@@ -1304,12 +1466,50 @@ export const EditTransaction: React.FC<{
                 )}
               </FieldArray>
 
-              {kindNote ? (
-                <div className="ledger-form-note" role="status">
-                  <InfoIcon />
-                  <span>{kindNote}</span>
-                </div>
+              {/* Shown for a few seconds whenever the accounts overrule
+                  the chosen type (again). */}
+              <TimedNote text={kindNote} trigger={pulse} />
+
+              {values.recurring.enabled ? (
+                <RecurringField
+                  value={values.recurring}
+                  onChange={(recurring) => {
+                    repeatFollowsDate.current = false;
+                    if (linkedRecurring) {
+                      setScheduleEdits((n) => n + 1);
+                    }
+                    formik.setFieldValue('recurring', recurring);
+                  }}
+                />
               ) : null}
+              {/* On a transaction from a schedule, a changed schedule is
+                  saved to the schedule itself, not just this transaction. */}
+              <TimedNote
+                text={
+                  linkedRecurring &&
+                  values.recurring.enabled &&
+                  scheduleEdits > 0 &&
+                  scheduleSettingsChanged(linkedRecurring, values.recurring)
+                    ? 'After saving future transactions will follow the new schedule.'
+                    : undefined
+                }
+                trigger={scheduleEdits}
+              />
+              {/* A schedule opened from the recurring list is deleted when it
+                  is saved with Repeat off. */}
+              <TimedNote
+                text={
+                  recurringEdit && !values.recurring.enabled
+                    ? 'Saving without a schedule deletes this recurring transaction.'
+                    : undefined
+                }
+              />
+              <RepeatDateFollower
+                date={values.date}
+                recurring={values.recurring}
+                follow={repeatFollowsDate.current}
+                onChange={setRecurring}
+              />
 
               {/* Row 4: extras. */}
               <div className="ledger-chips">
@@ -1318,11 +1518,32 @@ export const EditTransaction: React.FC<{
                   allTags={props.txCache.tags}
                   onChange={(tag) => formik.setFieldValue('tag', tag)}
                 />
-                <RecurringSelect
-                  value={values.recurring}
-                  onChange={(recurring) =>
-                    formik.setFieldValue('recurring', recurring)
-                  }
+                <RepeatChip
+                  on={values.recurring.enabled}
+                  onToggle={() => {
+                    if (values.recurring.enabled) {
+                      formik.setFieldValue('recurring', {
+                        ...values.recurring,
+                        enabled: false,
+                      });
+                      return;
+                    }
+                    // An existing schedule comes back as it was; anything
+                    // else starts monthly on the transaction date's day.
+                    repeatFollowsDate.current = !recurringSource;
+                    formik.setFieldValue(
+                      'recurring',
+                      recurringSource
+                        ? { ...values.recurring, enabled: true }
+                        : {
+                            ...recurringDefaultsFor(
+                              values.date,
+                              values.recurring,
+                            ),
+                            enabled: true,
+                          },
+                    );
+                  }}
                 />
                 <button
                   type="button"
@@ -1389,15 +1610,16 @@ export const EditTransaction: React.FC<{
                 <span className="ledger-grow" />
                 {wide ? (
                   <span className="ledger-form-hint">
-                    {variant === 'inline'
-                      ? 'Enter to save · Esc to cancel'
-                      : 'Enter to save'}
+                    {`Enter: next field · ${saveShortcut}: save${
+                      variant === 'inline' ? ' · Esc: cancel' : ''
+                    }`}
                   </span>
                 ) : null}
                 <button type="button" onClick={props.onCancel}>
                   Cancel
                 </button>
                 <button
+                  ref={submitRef}
                   type="submit"
                   className="mod-cta"
                   disabled={formik.isSubmitting}

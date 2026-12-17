@@ -58,6 +58,15 @@ export const TextSuggest: React.FC<
      * is entered.
      */
     onSelectValue?: (value: string) => void;
+
+    /**
+     * onEnter is called when Enter is pressed (without Ctrl/Cmd), with the
+     * value the field holds afterwards: the highlighted suggestion if there
+     * was one, otherwise the typed text. The form uses it to move on to the
+     * next field. Moving the focus must wait until the field has re-rendered,
+     * or its blur would commit the text typed before the suggestion was picked.
+     */
+    onEnter?: (value: string) => void;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } & FieldProps<string, any>
 > = (props): JSX.Element => {
@@ -238,13 +247,24 @@ export const TextSuggest: React.FC<
                 );
                 e.preventDefault();
                 return;
-              case 'Enter':
+              case 'Enter': {
+                // Ctrl/Cmd+Enter is left to the form (save).
+                if (e.ctrlKey || e.metaKey) {
+                  return;
+                }
+                let value = currentValue;
                 if (visible && items[selectedIndex] !== undefined) {
-                  commitValue(items[selectedIndex].value);
+                  value = items[selectedIndex].value;
+                  commitValue(value);
                   setVisibility(false);
                   e.preventDefault();
                 }
+                if (props.onEnter) {
+                  e.preventDefault();
+                  props.onEnter(value);
+                }
                 return;
+              }
               case 'Escape':
                 if (visible) {
                   // Close only the list; the form (or modal) stays open.

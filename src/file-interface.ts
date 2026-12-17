@@ -90,14 +90,33 @@ export class LedgerModifier {
     oldTx: EnhancedTransaction,
     newTx: string,
   ): Promise<void> {
+    // A transaction that is not in the file (e.g. the empty placeholder of a
+    // new one) has no lines to replace. Splicing at -1 would write the whole
+    // file a second time, so refuse instead.
+    if (
+      oldTx.block.firstLine < 0 ||
+      oldTx.block.lastLine < oldTx.block.firstLine
+    ) {
+      new Notice(
+        'Could not save: this transaction was not found in the ledger file.',
+      );
+      throw new Error(
+        'updateTransaction: transaction has no position in the file',
+      );
+    }
     const vault = this.plugin.app.vault;
-    const fileContents = await vault.cachedRead(this.ledgerFile);
-    const lines = fileContents.split('\n');
-    const newLines =
-      lines.slice(0, oldTx.block.firstLine).join('\n') +
-      newTx +
-      '\n' +
-      lines.slice(oldTx.block.lastLine + 1).join('\n');
+    const lines = (await vault.read(this.ledgerFile)).split('\n');
+    const insert = newTx.split('\n');
+    // formatTransaction starts with a newline (a separator for appending);
+    // here the blank lines around the transaction stay as they are.
+    if (insert[0] === '') {
+      insert.shift();
+    }
+    const newLines = [
+      ...lines.slice(0, oldTx.block.firstLine),
+      ...insert,
+      ...lines.slice(oldTx.block.lastLine + 1),
+    ].join('\n');
     return vault.modify(this.ledgerFile, newLines);
   }
 

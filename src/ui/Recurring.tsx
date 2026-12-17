@@ -1,3 +1,4 @@
+import { TimedNote } from './TimedNote';
 import React from 'react';
 import styled from 'styled-components';
 
@@ -41,27 +42,62 @@ const ordinal = (n: number): string => {
 };
 
 /**
- * intervalChoices lists the intervals offered in the Repeat panel: 1 to 12,
- * plus the current one if a schedule already uses a longer interval (so
- * editing it never changes it by accident).
+ * IntervalChoice is one entry of the "Every …" dropdown.
  */
-const intervalChoices = (current: number): number[] => {
-  const choices = Array.from({ length: 12 }, (_unused, i) => i + 1);
-  return current > 12 ? [...choices, current] : choices;
+interface IntervalChoice {
+  unit: 'week' | 'month';
+  count: number;
+  label: string;
+}
+
+const intervalLabel = (unit: 'week' | 'month', count: number): string => {
+  if (unit === 'month' && count === 12) {
+    return 'year';
+  }
+  return count === 1 ? unit : `${count} ${unit}s`;
+};
+
+/**
+ * intervalChoices lists the intervals offered in the Repeat row: 1 to 4 weeks,
+ * 1 to 11 months and a year (12 months). A schedule that already uses another
+ * interval (say every 6 weeks) keeps it as an extra entry, so editing it never
+ * changes it by accident.
+ */
+export const intervalChoices = (
+  current: Pick<RecurringFormValue, 'unit' | 'intervalCount'>,
+): IntervalChoice[] => {
+  const choices: IntervalChoice[] = [
+    ...[1, 2, 3, 4].map((count) => ({ unit: 'week' as const, count })),
+    ...Array.from({ length: 12 }, (_unused, i) => ({
+      unit: 'month' as const,
+      count: i + 1,
+    })),
+  ].map((c) => ({ ...c, label: intervalLabel(c.unit, c.count) }));
+  const listed = choices.some(
+    (c) => c.unit === current.unit && c.count === current.intervalCount,
+  );
+  if (!listed) {
+    choices.push({
+      unit: current.unit,
+      count: current.intervalCount,
+      label: intervalLabel(current.unit, current.intervalCount),
+    });
+    choices.sort((a, b) =>
+      a.unit === b.unit ? a.count - b.count : a.unit === 'week' ? -1 : 1,
+    );
+  }
+  return choices;
 };
 
 /**
  * summarizeRecurrence renders a short human-readable description of a recurrence
- * such as "Every 2 weeks on Monday" or "Monthly on the 15th".
+ * such as "Every 2 weeks on Monday" or "Every month on the 15th".
  */
 export const summarizeRecurrence = (value: RecurringFormValue): string => {
-  const everyN = value.intervalCount === 1 ? '' : `${value.intervalCount} `;
-  if (value.unit === 'week') {
-    const unit = value.intervalCount === 1 ? 'week' : 'weeks';
-    return `Every ${everyN}${unit} on ${weekdayLabels[value.weekday]}`;
-  }
-  const unit = value.intervalCount === 1 ? 'month' : 'months';
-  return `Every ${everyN}${unit} on the ${ordinal(value.dayOfMonth)}`;
+  const every = `Every ${intervalLabel(value.unit, value.intervalCount)}`;
+  return value.unit === 'week'
+    ? `${every} on ${weekdayLabels[value.weekday]}`
+    : `${every} on the ${ordinal(value.dayOfMonth)}`;
 };
 
 /**
@@ -170,28 +206,6 @@ const RecurringPillStyle = styled.span`
 `;
 
 /**
- * InfoIcon renders a small circled "i" glyph.
- */
-export const InfoIcon: React.FC<{ size?: number }> = ({
-  size = 13,
-}): JSX.Element => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <circle cx="12" cy="12" r="10" />
-    <line x1="12" y1="16" x2="12" y2="12" />
-    <line x1="12" y1="8" x2="12.01" y2="8" />
-  </svg>
-);
-
-/**
  * RecurringPill renders a small rounded pill with the recurring icon and an
  * optional label, mirroring how tags are displayed. When onClick is provided it
  * behaves as a button (e.g. to edit the recurrence or filter by it), and when
@@ -240,297 +254,162 @@ export const RecurringPill: React.FC<{
   );
 };
 
-const RecurringSelectStyle = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+/**
+ * recurringDefaultsFor returns the recurrence a transaction on the provided
+ * date (YYYY-MM-DD) starts with when Repeat is turned on: every month, on the
+ * date's day of the month (and on its weekday, should the unit become weeks).
+ */
+export const recurringDefaultsFor = (
+  iso: string,
+  current: RecurringFormValue,
+): RecurringFormValue => {
+  const m = window.moment(iso, 'YYYY-MM-DD', true);
+  return {
+    ...current,
+    intervalCount: 1,
+    unit: 'month',
+    dayOfMonth: m.isValid() ? m.date() : current.dayOfMonth,
+    weekday: m.isValid() ? m.day() : current.weekday,
+  };
+};
 
-  &.ledger-recurring-select-open {
-    flex-basis: 100%;
-  }
+const BriefcaseIcon = (): JSX.Element => (
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="2" y="7" width="20" height="14" rx="2" />
+    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+  </svg>
+);
 
-  .ledger-recurring-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0;
-    padding: 6px 10px;
-  }
+const weekdayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  .ledger-recurring-button .ledger-recurring-icon {
-    fill: none;
-    stroke: currentColor;
-  }
-
-  .ledger-recurring-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: 320px;
-    max-width: 100%;
-    padding: 10px;
-    background: var(--background-primary);
-    border: 1px solid var(--background-modifier-border);
-    border-radius: 6px;
-  }
-
-  .ledger-recurring-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .ledger-recurring-row input[type='number'] {
-    width: 3.5em;
-    flex: 0 0 auto;
-  }
-
-  /* Keep the unit / weekday selects only as wide as their widest option. */
-  .ledger-recurring-row select {
-    width: auto;
-    flex: 0 0 auto;
-  }
-
-  .ledger-recurring-workday {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    align-self: flex-start;
-    font-size: 0.9em;
-  }
-
-  .ledger-recurring-checkbox {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-  }
-
-  .ledger-recurring-checkbox input[type='checkbox'] {
-    margin: 0;
-    flex-shrink: 0;
-    /* Override the form's width:100% rule so the checkbox stays square. */
-    width: 16px;
-    height: 16px;
-  }
-
-  .ledger-info-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    margin: 0;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-
-  /* Hover only where there is a real pointer: on touch screens :hover
-     sticks to the last tapped element. */
-  @media (hover: hover) {
-    .ledger-info-icon:hover {
-      color: var(--text-normal);
-    }
-  }
-
-  .ledger-recurring-help {
-    align-self: flex-start;
-    max-width: 260px;
-    font-size: 0.8em;
-    color: var(--text-muted);
-  }
-
-  .ledger-recurring-panel-buttons {
-    display: flex;
-    gap: 8px;
-    margin-top: 2px;
-  }
-`;
+const workdaysText =
+  'Workdays only: dates on weekends and public holidays move to the next working day.';
 
 /**
- * RecurringSelect lets the user turn a transaction into a recurring transaction
- * and configure its schedule. When no recurrence is set it shows a button with
- * the repeat icon; clicking it opens an inline panel (the same pattern as the
- * tag selector). When a recurrence is set it shows a summary pill which can be
- * removed to make the transaction one-off again.
+ * RepeatChip turns the recurrence on and off. It sits in the form's chip row
+ * like the Memo chip: dashed while off, highlighted while on.
  */
-export const RecurringSelect: React.FC<{
+export const RepeatChip: React.FC<{
+  on: boolean;
+  onToggle: () => void;
+}> = ({ on, onToggle }): JSX.Element => (
+  <button
+    type="button"
+    className={`ledger-chip${on ? ' is-on' : ''}`}
+    aria-pressed={on}
+    title={on ? 'Stop repeating' : 'Make this a recurring transaction'}
+    onClick={onToggle}
+  >
+    <RecurringIcon size={15} padding={2} />
+    <span>Repeat</span>
+  </button>
+);
+
+/**
+ * RecurringField is the row that holds the schedule while Repeat is on:
+ * "Every [month] on the [15th]" and the Workdays (briefcase) toggle. Changes
+ * apply to the form right away; the form's own Save and Cancel keep or
+ * discard them.
+ *
+ * The briefcase explains itself with a tooltip on desktop. Touch screens have
+ * no tooltips, so there turning it on shows a short note under the row.
+ */
+export const RecurringField: React.FC<{
   value: RecurringFormValue;
   onChange: (value: RecurringFormValue) => void;
 }> = ({ value, onChange }): JSX.Element => {
-  const [open, setOpen] = React.useState(false);
-  const [showHelp, setShowHelp] = React.useState(false);
-  // Local draft so edits in the panel only take effect when confirmed.
-  const [draft, setDraft] = React.useState<RecurringFormValue>(value);
-
-  React.useEffect(() => {
-    setDraft(value);
-  }, [value]);
-
-  if (value.enabled && !open) {
-    return (
-      <RecurringSelectStyle>
-        <RecurringPill
-          label={summarizeRecurrence(value)}
-          title="Edit recurrence"
-          onClick={() => {
-            setDraft(value);
-            setOpen(true);
-          }}
-          onRemove={() => onChange({ ...value, enabled: false })}
-        />
-      </RecurringSelectStyle>
-    );
-  }
-
-  if (!open) {
-    return (
-      <RecurringSelectStyle>
-        <button
-          type="button"
-          className="ledger-recurring-button ledger-chip"
-          onClick={() => {
-            setDraft({ ...value });
-            setOpen(true);
-          }}
-          title="Make this a recurring transaction"
-          aria-label="Make this a recurring transaction"
-        >
-          <RecurringIcon size={15} padding={2} />
-          <span>Repeat</span>
-        </button>
-      </RecurringSelectStyle>
-    );
-  }
-
   const update = (patch: Partial<RecurringFormValue>): void =>
-    setDraft({ ...draft, ...patch });
-
+    onChange({ ...value, ...patch });
+  const choices = intervalChoices(value);
+  // Counts the taps that turned Workdays on, to show the note each time.
+  const [workdaysTaps, setWorkdaysTaps] = React.useState(0);
   return (
-    <RecurringSelectStyle className="ledger-recurring-select-open">
-      <div className="ledger-recurring-panel">
-        <div className="ledger-recurring-row">
-          <span>Repeat every</span>
+    <>
+      <div className="ledger-field ledger-repeat">
+        <span className="ledger-repeat-word">Every</span>
+        <select
+          className="dropdown ledger-repeat-select"
+          aria-label="Repeat every"
+          value={`${value.unit}:${value.intervalCount}`}
+          onChange={(e) => {
+            const [unit, count] = e.target.value.split(':');
+            update({
+              unit: unit as 'week' | 'month',
+              intervalCount: parseInt(count, 10),
+            });
+          }}
+        >
+          {choices.map((c) => (
+            <option key={`${c.unit}:${c.count}`} value={`${c.unit}:${c.count}`}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <span className="ledger-repeat-word">
+          {value.unit === 'week' ? 'on' : 'on the'}
+        </span>
+        {value.unit === 'week' ? (
           <select
-            className="dropdown"
-            aria-label="Repeat every"
-            value={draft.intervalCount}
-            onChange={(e) =>
-              update({ intervalCount: parseInt(e.target.value, 10) })
-            }
+            className="dropdown ledger-repeat-select"
+            aria-label="Weekday"
+            value={value.weekday}
+            onChange={(e) => update({ weekday: parseInt(e.target.value, 10) })}
           >
-            {intervalChoices(draft.intervalCount).map((n) => (
-              <option key={n} value={n}>
-                {n}
+            {weekdayShort.map((label, i) => (
+              <option key={label} value={i}>
+                {label}
               </option>
             ))}
           </select>
+        ) : (
           <select
-            className="dropdown"
-            aria-label="Unit"
-            value={draft.unit}
+            className="dropdown ledger-repeat-select"
+            aria-label="Day of the month"
+            value={value.dayOfMonth}
             onChange={(e) =>
-              update({ unit: e.target.value as 'week' | 'month' })
+              update({ dayOfMonth: parseInt(e.target.value, 10) })
             }
           >
-            <option value="week">
-              {draft.intervalCount === 1 ? 'week' : 'weeks'}
-            </option>
-            <option value="month">
-              {draft.intervalCount === 1 ? 'month' : 'months'}
-            </option>
+            {Array.from({ length: 31 }, (_unused, i) => i + 1).map((d) => (
+              <option key={d} value={d}>
+                {ordinal(d)}
+              </option>
+            ))}
           </select>
-        </div>
-
-        {draft.unit === 'week' ? (
-          <div className="ledger-recurring-row">
-            <span>on</span>
-            <select
-              className="dropdown"
-              value={draft.weekday}
-              onChange={(e) =>
-                update({ weekday: parseInt(e.target.value, 10) })
-              }
-            >
-              {weekdayLabels.map((label, i) => (
-                <option key={label} value={i}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <div className="ledger-recurring-row">
-            <span>on the</span>
-            <select
-              className="dropdown"
-              aria-label="Day of the month"
-              value={draft.dayOfMonth}
-              onChange={(e) =>
-                update({ dayOfMonth: parseInt(e.target.value, 10) })
-              }
-            >
-              {Array.from({ length: 31 }, (_unused, i) => i + 1).map((d) => (
-                <option key={d} value={d}>
-                  {ordinal(d)}
-                </option>
-              ))}
-            </select>
-            <span>of the month</span>
-          </div>
         )}
-
-        <div className="ledger-recurring-workday">
-          <label className="ledger-recurring-checkbox">
-            <input
-              type="checkbox"
-              checked={draft.adjustToWorkday}
-              onChange={(e) => update({ adjustToWorkday: e.target.checked })}
-            />
-            Workdays only
-          </label>
-          <button
-            type="button"
-            className="ledger-info-icon"
-            aria-label="What does “Workdays only” mean?"
-            onClick={() => setShowHelp((s) => !s)}
-          >
-            <InfoIcon />
-          </button>
-        </div>
-        {showHelp ? (
-          <div className="ledger-recurring-help">
-            If an occurrence falls on a weekend or public holiday, it is moved
-            to the next working day. Choose your country under the plugin
-            settings (Holiday Country).
-          </div>
-        ) : null}
-
-        <div className="ledger-recurring-panel-buttons">
-          <button
-            type="button"
-            onClick={() => {
-              onChange({ ...draft, enabled: true });
-              setOpen(false);
-            }}
-          >
-            {value.enabled ? 'Update' : 'Add recurrence'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDraft(value);
-              setOpen(false);
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        <span className="ledger-grow" />
+        <button
+          type="button"
+          className={`ledger-repeat-workdays${value.adjustToWorkday ? ' is-on' : ''}`}
+          aria-pressed={value.adjustToWorkday}
+          // Obsidian shows the aria-label as the tooltip on desktop.
+          aria-label={workdaysText}
+          onClick={() => {
+            const on = !value.adjustToWorkday;
+            if (on && document.body.classList.contains('is-mobile')) {
+              setWorkdaysTaps((n) => n + 1);
+            }
+            update({ adjustToWorkday: on });
+          }}
+        >
+          <BriefcaseIcon />
+        </button>
       </div>
-    </RecurringSelectStyle>
+      <TimedNote
+        text={
+          workdaysTaps > 0 && value.adjustToWorkday ? workdaysText : undefined
+        }
+        trigger={workdaysTaps}
+      />
+    </>
   );
 };

@@ -439,7 +439,8 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
   border-left: 1px solid var(--background-modifier-border);
 }
 
-/* The note shown when the accounts decide the type. */
+/* A short (i) note, e.g. when the accounts decide the type. It fades out
+   after a few seconds (src/ui/TimedNote.tsx). */
 .ledger-form-note {
   display: flex;
   align-items: flex-start;
@@ -448,6 +449,17 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
   font-size: var(--font-ui-smaller);
   line-height: 1.4;
   color: var(--text-muted);
+  transition: opacity 0.25s ease;
+}
+
+.ledger-form-note.is-leaving {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ledger-form-note {
+    transition: none;
+  }
 }
 
 .ledger-form-note svg {
@@ -495,7 +507,6 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
 }
 
 .ledger-form .ledger-chips .ledger-tag,
-.ledger-form .ledger-chips .ledger-recurring,
 .ledger-form .ledger-chips .ledger-link {
   height: 28px;
   margin: 0;
@@ -512,6 +523,78 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
   border-style: dashed;
   border-color: var(--text-error);
   color: var(--text-error);
+}
+
+/* The schedule row, shown while the Repeat chip is on: "Every [month] on
+   the [15th]" and the Workdays briefcase. It has to fit a phone in one line,
+   so the words and dropdowns stay tight and only the dropdowns may shrink. */
+.ledger-form .ledger-field.ledger-repeat {
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px 0 10px;
+  font-size: var(--font-ui-small);
+}
+
+.ledger-form .ledger-repeat-word {
+  flex: none;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.ledger-form select.dropdown.ledger-repeat-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 26px;
+  margin: 0;
+  padding: 0 18px 0 4px;
+  border: none;
+  border-radius: 5px;
+  box-shadow: none;
+  background-color: transparent;
+  background-position: right 3px center;
+  background-size: 12px, 0 0;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--text-normal);
+  text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+  .ledger-form select.dropdown.ledger-repeat-select:hover {
+    background-color: var(--background-modifier-hover);
+  }
+}
+
+.ledger-form button.ledger-repeat-workdays {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 28px;
+  margin: 0 0 0 4px;
+  padding: 0;
+  border: 1px dashed var(--background-modifier-border-hover);
+  border-radius: 14px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ledger-form button.ledger-repeat-workdays:hover {
+    color: var(--text-normal);
+    border-color: var(--interactive-accent);
+    background: transparent;
+  }
+}
+
+.ledger-form button.ledger-repeat-workdays.is-on {
+  border: 1px solid var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 15%, transparent);
+  color: var(--text-normal);
 }
 
 .ledger-form-error {
