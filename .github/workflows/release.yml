@@ -12,6 +12,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Obsidian installs the release whose tag equals the manifest version.
+      - name: Check the tag matches manifest.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION=$(node -p "require('./manifest.json').version")
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::Tag $TAG does not match manifest.json version $VERSION"
+            exit 1
+          fi
+
       - name: Install modules
         run: yarn
 
@@ -24,13 +35,13 @@ jobs:
           cp main.js manifest.json styles.css ${{ env.PLUGIN_NAME }}
           zip -r ${{ env.PLUGIN_NAME }}.zip ${{ env.PLUGIN_NAME }}
 
-      # Obsidian installs the release whose tag equals the manifest version, and
-      # downloads main.js, manifest.json and styles.css from it as separate
-      # assets. The release starts as a draft to review before publishing.
-      - name: Create draft release
+      # Obsidian downloads main.js, manifest.json and styles.css from the
+      # release as separate assets. The notes list the changes since the
+      # previous tag.
+      - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --draft --title "$TAG" \
+          gh release create "$TAG" --title "$TAG" --generate-notes \
             main.js manifest.json styles.css ${{ env.PLUGIN_NAME }}.zip
