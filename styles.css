@@ -89,9 +89,9 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
 
 .ledger-form .ledger-field input:focus,
 .ledger-form .ledger-field input:focus-visible {
-  border: none !important;
-  box-shadow: none !important;
-  outline: none !important;
+  border: none;
+  box-shadow: none;
+  outline: none;
 }
 
 .ledger-form .ledger-pre {
@@ -190,12 +190,12 @@ work in the Add window, in a dashboard card and in a narrow sidebar.
   height: auto;
   margin: 0;
   padding: 0;
-  border: none !important;
-  border-right: 1px solid color-mix(in srgb, var(--ledger-kc) 35%, transparent) !important;
-  border-radius: 0 !important;
-  background: color-mix(in srgb, var(--ledger-kc) 18%, transparent) !important;
-  box-shadow: none !important;
-  color: var(--ledger-kc) !important;
+  border: none;
+  border-right: 1px solid color-mix(in srgb, var(--ledger-kc) 35%, transparent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ledger-kc) 18%, transparent);
+  box-shadow: none;
+  color: var(--ledger-kc);
   font-weight: 700;
   font-size: var(--font-ui-medium);
   cursor: pointer;
@@ -655,18 +655,18 @@ window tracks the on-screen keyboard (--ledger-keyboard, set in
 src/modals.ts) so the sheet always sits right above it.
 */
 
-.ledger-modal {
-  width: min(600px, calc(100vw - 32px));
+.modal.ledger-modal {
+  --dialog-width: min(600px, calc(100vw - 32px));
 }
 
 /* The form has its own title and Cancel button, so the window needs neither
    Obsidian's header nor its × (.modal-close-button, or .modal-header-button
    in newer versions). Esc and a click outside still close it, asking first
    about unsaved changes. */
-.ledger-modal .modal-header,
-.ledger-modal .modal-header-button,
-.ledger-modal .modal-close-button {
-  display: none !important;
+.modal.ledger-modal .modal-header,
+.modal.ledger-modal .modal-header-button,
+.modal.ledger-modal .modal-close-button {
+  display: none;
 }
 
 .ledger-modal .ledger-form-title {
@@ -679,18 +679,19 @@ src/modals.ts) so the sheet always sits right above it.
 }
 
 .is-phone .modal-container.ledger-modal-container {
-  align-items: flex-end !important;
+  align-items: flex-end;
 }
 
-.is-phone .ledger-modal {
-  width: 100% !important;
-  max-width: 100% !important;
-  max-height: calc(100% - var(--safe-area-inset-top, 0px) - 8px) !important;
-  margin: 0 !important;
-  top: auto !important;
-  transform: none !important;
-  border-radius: 14px 14px 0 0 !important;
-  overflow-y: auto !important;
+/* Obsidian sizes and rounds a window from these variables (see .modal in
+   its app.css), and sets them for phones on .modal-container. */
+.is-phone .modal.ledger-modal {
+  --dialog-width: 100%;
+  --dialog-max-width: 100%;
+  --dialog-max-height: calc(100% - var(--safe-area-inset-top, 0px) - 8px);
+  --modal-radius: 14px 14px 0 0;
+  margin: 0;
+  top: auto;
+  transform: none;
 }
 
 .is-phone .ledger-modal .modal-content {
@@ -699,8 +700,8 @@ src/modals.ts) so the sheet always sits right above it.
 
 /* On phones and tablets the buttons stay pinned to the bottom of the window,
    right above the keyboard, while the fields scroll if they do not fit. */
-.is-mobile .ledger-modal {
-  overflow-y: auto !important;
+.is-mobile .modal.ledger-modal {
+  overflow-y: auto;
 }
 
 .is-mobile .ledger-modal .ledger-form-actions {
@@ -711,22 +712,18 @@ src/modals.ts) so the sheet always sits right above it.
   background: var(--modal-background, var(--background-primary));
 }
 
-.ledger-keyboard-open .ledger-modal .modal-content {
-  padding-bottom: 0 !important;
+.modal-container.ledger-keyboard-open .ledger-modal .modal-content {
+  padding-bottom: 0;
 }
 
 /* Little room above the keyboard (a phone in landscape): use all of it. */
-.ledger-sheet-short .ledger-modal {
-  max-height: 100% !important;
-  border-radius: 0 !important;
+.modal-container.ledger-sheet-short .modal.ledger-modal {
+  --dialog-max-height: 100%;
+  --modal-radius: 0;
 }
 
 .ledger-sheet-short .ledger-modal .ledger-form-title {
   display: none;
-}
-
-.is-mobile .remove-row {
-  margin: 11px 4px 11px 0 !important;
 }
 
 .is-mobile input[type='number'] {
@@ -743,8 +740,8 @@ src/modals.ts) so the sheet always sits right above it.
 Dashboard Tutorial
 */
 
-.ledger-tutorial-tooltip {
-  background: var(--background-secondary) !important;
+.introjs-tooltip.ledger-tutorial-tooltip {
+  background: var(--background-secondary);
   color: var(--text-normal);
 }
 
@@ -756,14 +753,6 @@ Dashboard Tutorial
   outline: none;
   box-shadow: none;
   text-shadow: none;
-}
-
-/*
-Settings Page
-*/
-
-.ledger-input-error {
-  border-color: var(--text-error) !important;
 }
 
 /*
@@ -793,31 +782,6 @@ Date row of the "Add or skip recurring transaction" dialog (modals.ts)
 /* The off-screen file picker used to attach files (attachments.ts). */
 .ledger-hidden-file-input {
   display: none;
-}
-
-/*
-Two-line chart axis labels (see splitXAxisLabel in chartInteraction.ts)
-*/
-
-/* !important: these replace inline styles, which outranked Chartist's and
-   the theme's label rules. */
-.ledger-two-line-label {
-  display: block !important;
-  text-align: center !important;
-}
-
-.ledger-two-line-label-shift {
-  transform: translateX(-50%) !important;
-}
-
-/* Y-axis labels: right-aligned against the plot and centered on their tick
-   (see alignYAxisLabel in chartInteraction.ts). */
-.ledger-y-axis-label {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  text-align: right !important;
-  white-space: nowrap !important;
 }
 
 /*
@@ -936,11 +900,6 @@ Chartist Stylesheet
 }
 .ct-chart-bar .ct-label,
 .ct-chart-line .ct-label {
-  display: block;
-  display: -webkit-box;
-  display: -moz-box;
-  display: -ms-flexbox;
-  display: -webkit-flex;
   display: flex;
 }
 .ct-chart-donut .ct-label,
@@ -1634,6 +1593,32 @@ Chartist Stylesheet
 }
 
 /*
+Chart axis labels. They come after the Chartist stylesheet above and are at
+least as specific as its label rules (up to .ct-chart-bar
+.ct-label.ct-horizontal.ct-end), so they win over them.
+*/
+
+/* Two-line x-axis labels (see splitXAxisLabel in chartInteraction.ts). */
+.ct-labels .ct-label.ct-horizontal.ledger-two-line-label {
+  display: block;
+  text-align: center;
+}
+
+.ct-labels .ct-label.ct-horizontal.ledger-two-line-label-shift {
+  transform: translateX(-50%);
+}
+
+/* Y-axis labels: right-aligned against the plot and centered on their tick
+   (see alignYAxisLabel in chartInteraction.ts). */
+.ct-labels .ct-label.ct-vertical.ledger-y-axis-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/*
 Intro.js
 */
 
@@ -1648,18 +1633,18 @@ Intro.js
   transition: all 0.3s ease-out;
 }
 .introjs-showElement {
-  z-index: 9999999 !important;
+  z-index: 9999999;
 }
 tr.introjs-showElement > td {
-  z-index: 9999999 !important;
+  z-index: 9999999;
   position: relative;
 }
 tr.introjs-showElement > th {
-  z-index: 9999999 !important;
+  z-index: 9999999;
   position: relative;
 }
 .introjs-disableInteraction {
-  z-index: 99999999 !important;
+  z-index: 99999999;
   position: absolute;
   background-color: #fff;
   opacity: 0;
@@ -1690,9 +1675,7 @@ tr.introjs-showElement > th {
   box-sizing: content-box;
 }
 .introjs-tooltipReferenceLayer {
-  font-family:
-    'Helvetica Neue', Inter, ui-sans-serif, 'Apple Color Emoji', Helvetica,
-    Arial, sans-serif;
+  font-family: var(--font-interface);
   -webkit-box-sizing: content-box;
   box-sizing: content-box;
   position: absolute;
@@ -1704,14 +1687,10 @@ tr.introjs-showElement > th {
   transition: all 0.3s ease-out;
 }
 .introjs-tooltipReferenceLayer * {
-  font-family:
-    'Helvetica Neue', Inter, ui-sans-serif, 'Apple Color Emoji', Helvetica,
-    Arial, sans-serif;
+  font-family: var(--font-interface);
 }
 .introjs-helperNumberLayer {
-  font-family:
-    'Helvetica Neue', Inter, ui-sans-serif, 'Apple Color Emoji', Helvetica,
-    Arial, sans-serif;
+  font-family: var(--font-interface);
   color: #9e9e9e;
   text-align: center;
   padding-top: 10px;
