@@ -50,7 +50,12 @@ import {
 import { TagSelect } from './Tag';
 import { TextSuggest } from './TextSuggest';
 import { TimedNote } from './TimedNote';
-import { ensureVisible, onVisibleAreaChange } from './viewport';
+import {
+  ensureVisible,
+  keyboardOpen,
+  onVisibleAreaChange,
+  showAboveKeyboard,
+} from './viewport';
 import { Field, FieldArray, Form, Formik, FormikProps } from 'formik';
 import { union } from 'lodash';
 import { err, ok, Result } from 'neverthrow';
@@ -585,12 +590,20 @@ export const EditTransaction: React.FC<{
     if (!root) {
       return;
     }
+    // The card this form is edited in, inside a list (none in the Add window).
+    const card = root.closest<HTMLElement>('.ledger-card');
     const reveal = (): void => {
       const active = document.activeElement as HTMLElement | null;
       if (!active || !root.contains(active)) {
         return;
       }
       const target = active.closest<HTMLElement>('.ledger-field') ?? active;
+      // While the keyboard is up, a card edited in a list moves as a whole to
+      // just above it, so the rest of the form and its buttons show.
+      if (card && keyboardOpen()) {
+        showAboveKeyboard(card, target);
+        return;
+      }
       // In the sheet the suggestions open upwards and the buttons are pinned
       // at the bottom, so only keep the field clear of the buttons. Elsewhere
       // leave room for the suggestion list under the fields that have one.

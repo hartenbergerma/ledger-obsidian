@@ -82,19 +82,13 @@ const scrollParent = (el: HTMLElement): HTMLElement | null => {
   return null;
 };
 
-/**
- * ensureVisible scrolls `el` into the visible area, leaving `reserve` pixels
- * below it (room for a suggestion list). It scrolls only as far as needed and
- * never pushes the top of `el` out of view.
- */
-export const ensureVisible = (el: HTMLElement, reserve = 0): void => {
-  const parent = scrollParent(el);
-  if (!parent) {
-    return;
-  }
+// The gap kept between an element and the edges of the visible area.
+const MARGIN = 8;
+
+/** The part of `parent` (which scrolls `el`) the user can see. */
+const visibleArea = (el: HTMLElement, parent: HTMLElement): VisibleBounds => {
   const bounds = visibleBounds();
   const parentRect = parent.getBoundingClientRect();
-  const visTop = Math.max(bounds.top, parentRect.top);
   // Obsidian's floating navigation bar on phones covers the bottom of the
   // workspace (but not the Add window, which sits above it).
   const navbar = document.querySelector<HTMLElement>('.mobile-navbar');
@@ -105,13 +99,63 @@ export const ensureVisible = (el: HTMLElement, reserve = 0): void => {
     !el.closest('.modal')
       ? navbar.getBoundingClientRect().top
       : Infinity;
-  const visBottom = Math.min(bounds.bottom, parentRect.bottom, navTop);
+  return {
+    top: Math.max(bounds.top, parentRect.top),
+    bottom: Math.min(bounds.bottom, parentRect.bottom, navTop),
+  };
+};
+
+/**
+ * ensureVisible scrolls `el` into the visible area, leaving `reserve` pixels
+ * below it (room for a suggestion list). It scrolls only as far as needed and
+ * never pushes the top of `el` out of view.
+ */
+export const ensureVisible = (el: HTMLElement, reserve = 0): void => {
+  const parent = scrollParent(el);
+  if (!parent) {
+    return;
+  }
+  const vis = visibleArea(el, parent);
   const rect = el.getBoundingClientRect();
-  const overflow = rect.bottom + reserve + 8 - visBottom;
+  const overflow = rect.bottom + reserve + MARGIN - vis.bottom;
   if (overflow > 0) {
-    parent.scrollTop += Math.min(overflow, Math.max(0, rect.top - visTop - 8));
-  } else if (rect.top < visTop) {
-    parent.scrollTop -= visTop - rect.top + 8;
+    parent.scrollTop += Math.min(
+      overflow,
+      Math.max(0, rect.top - vis.top - MARGIN),
+    );
+  } else if (rect.top < vis.top) {
+    parent.scrollTop -= vis.top - rect.top + MARGIN;
+  }
+};
+
+/**
+ * showAboveKeyboard scrolls so that the bottom of `el` sits just above the
+ * bottom of the visible area (the top of the on-screen keyboard) and all of it
+ * shows. When `el` is taller than the visible area, `keep` (an element inside
+ * it, such as the focused field) stays in view and as much as fits of what
+ * follows it shows. An element that is fully in view already stays put.
+ */
+export const showAboveKeyboard = (
+  el: HTMLElement,
+  keep: HTMLElement = el,
+): void => {
+  const parent = scrollParent(el);
+  if (!parent) {
+    return;
+  }
+  const vis = visibleArea(el, parent);
+  const rect = el.getBoundingClientRect();
+  // How far to scroll the content up to bring the bottom of `el` to the
+  // bottom of the visible area.
+  let delta = rect.bottom + MARGIN - vis.bottom;
+  if (delta < 0) {
+    // Its bottom shows already: scroll back only to uncover a hidden top.
+    delta = Math.max(delta, Math.min(0, rect.top - vis.top - MARGIN));
+  }
+  // Never so far that the top of `keep` leaves the view.
+  delta = Math.min(delta, keep.getBoundingClientRect().top - vis.top - MARGIN);
+  if (delta !== 0) {
+    parent.scrollTop += delta;
   }
 };
 
