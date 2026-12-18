@@ -9,6 +9,11 @@ import { LedgerView, LedgerViewType } from './ledgerview';
 import type { TransactionCache } from './parser';
 import { ISettings, settingsWithDefaults } from './settings';
 import { SettingsTab } from './settings-tab';
+import { Tutorial } from './tutorial';
+import {
+  ADD_RIBBON_LABEL,
+  DASHBOARD_RIBBON_LABEL,
+} from './ui/tutorialSteps';
 import type { default as MomentType } from 'moment';
 import { around } from 'monkey-around';
 import {
@@ -48,6 +53,10 @@ export default class LedgerPlugin extends Plugin {
 
   // @ts-ignore  - Not initialized in the constructor due to how Obsidian
   // plugins are initialized.
+  public tutorial: Tutorial;
+
+  // @ts-ignore  - Not initialized in the constructor due to how Obsidian
+  // plugins are initialized.
   private txCacheSubscriptions: ((txCache: TransactionCache) => void)[];
 
   // Leaves (by id) in which the user deliberately opened the ledger file as
@@ -63,17 +72,16 @@ export default class LedgerPlugin extends Plugin {
 
     await this.loadSettings();
     this.addSettingTab(new SettingsTab(this));
+    this.tutorial = new Tutorial(this);
 
     addIcon('ledger', billIcon);
-    this.addRibbonIcon('ledger', 'Add transaction', async () => {
+    this.addRibbonIcon('ledger', ADD_RIBBON_LABEL, async () => {
       const ledgerFile = await this.createLedgerFileIfMissing();
       new LedgerModifier(this, ledgerFile).openExpenseModal('new');
     });
-    this.addRibbonIcon(
-      'trending-up',
-      'Open ledger dashboard',
-      this.openLedgerDashboard,
-    );
+    this.addRibbonIcon('trending-up', DASHBOARD_RIBBON_LABEL, () => {
+      void this.openLedgerDashboard();
+    });
 
     this.registerObsidianProtocolHandler('ledger', this.handleProtocolAction);
 
@@ -264,16 +272,19 @@ export default class LedgerPlugin extends Plugin {
       id: 'open-dashboard',
       name: 'Open dashboard',
       icon: 'ledger',
-      callback: this.openLedgerDashboard,
+      callback: () => {
+        void this.openLedgerDashboard();
+      },
     });
 
+    // The id is the old "Reset tutorial" command's, so hotkeys keep working.
     this.addCommand({
       id: 'reset-tutorial',
-      name: 'Reset tutorial',
+      name: 'Start tutorial',
       icon: 'ledger',
-      callback: () => {
-        this.settings.tutorialIndex = 0;
-        void this.saveData(this.settings);
+      callback: async () => {
+        const leaf = await this.openLedgerDashboard();
+        this.tutorial.startSoon(leaf);
       },
     });
 
@@ -404,10 +415,12 @@ export default class LedgerPlugin extends Plugin {
     void this.saveData(this.settings);
   }
 
-  private readonly openLedgerDashboard = async (): Promise<void> => {
+  private readonly openLedgerDashboard = async (): Promise<WorkspaceLeaf> => {
     const ledgerTFile = await this.createLedgerFileIfMissing();
     // An existing leaf that may navigate (not pinned), or a new one.
-    await this.app.workspace.getLeaf(false).openFile(ledgerTFile);
+    const leaf = this.app.workspace.getLeaf(false);
+    await leaf.openFile(ledgerTFile);
+    return leaf;
   };
 
   private readonly generateLedgerFileExampleContent = (): string =>

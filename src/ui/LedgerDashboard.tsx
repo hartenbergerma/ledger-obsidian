@@ -28,7 +28,6 @@ import { RecurringList } from './RecurringList';
 import { FlexContainer, FlexMainContent, FlexShrink } from './SharedStyles';
 import { TransactionList } from './TransactionList';
 import { TransactionToolbar } from './TransactionToolbar';
-import { Step, Steps } from 'intro.js-react';
 import type { Moment } from 'moment';
 import { Platform } from 'obsidian';
 import React from 'react';
@@ -51,19 +50,11 @@ const MainColumn = styled(FlexMainContent)`
 `;
 
 export const LedgerDashboard: React.FC<{
-  tutorialIndex: number;
-  setTutorialIndex: (index: number) => void;
   settings: ISettings;
   txCache: TransactionCache;
   updater: LedgerModifier;
   registerLeaveGuard?: (guard: LeaveGuard | null) => void;
 }> = (props): JSX.Element => {
-  const [tutorialIndex, setTutorialIndex] = React.useState(props.tutorialIndex);
-  const setTutorialIndexWrapper = (index: number): void => {
-    setTutorialIndex(index); // This updates the current state
-    props.setTutorialIndex(index); // This updates the saved state
-  };
-
   if (!props.txCache) {
     return <p>Loading...</p>;
   }
@@ -83,8 +74,6 @@ export const LedgerDashboard: React.FC<{
         />
       ) : (
         <DesktopDashboard
-          tutorialIndex={tutorialIndex}
-          setTutorialIndex={setTutorialIndexWrapper}
           settings={props.settings}
           txCache={props.txCache}
           updater={props.updater}
@@ -303,8 +292,6 @@ const MobileDashboard: React.FC<{
 };
 
 const DesktopDashboard: React.FC<{
-  tutorialIndex: number;
-  setTutorialIndex: (index: number) => void;
   settings: ISettings;
   txCache: TransactionCache;
   updater: LedgerModifier;
@@ -342,13 +329,6 @@ const DesktopDashboard: React.FC<{
   // buttons right above the chart.
   return (
     <>
-      {props.tutorialIndex !== -1 ? (
-        <Tutorial
-          tutorialIndex={props.tutorialIndex}
-          setTutorialIndex={props.setTutorialIndex}
-        />
-      ) : null}
-
       <FlexContainer>
         <FlexSidebar>
           <AccountsList
@@ -432,67 +412,5 @@ const DesktopDashboard: React.FC<{
         </MainColumn>
       </FlexContainer>
     </>
-  );
-};
-
-const Tutorial: React.FC<{
-  tutorialIndex: number;
-  setTutorialIndex: (index: number) => void;
-}> = (props): JSX.Element => {
-  const steps: Step[] = [
-    {
-      intro: 'Welcome to Pocket Ledger. Let me show you around a bit!',
-      tooltipClass: 'ledger-tutorial-tooltip',
-    },
-    {
-      intro: 'Click on account names to view their transactions and balance.',
-      element: '.ledger-account-list',
-      tooltipClass: 'ledger-tutorial-tooltip',
-    },
-    {
-      intro:
-        'Choose the time period to display. The graph resolution adjusts automatically.',
-      element: '.ledger-daterange-selectors',
-      tooltipClass: 'ledger-tutorial-tooltip',
-    },
-    {
-      intro: 'Click here to edit your Ledger file as raw text.',
-      element: 'a[aria-label="Switch to Markdown View"]',
-      tooltipClass: 'ledger-tutorial-tooltip',
-    },
-    {
-      intro:
-        'There are more helpful tips in your Ledger file. Go take a look at it in raw text mode.',
-      tooltipClass: 'ledger-tutorial-tooltip',
-    },
-    {
-      intro: (
-        <p>
-          If you have any questions, please visit the{' '}
-          <a href="https://github.com/hartenbergerma/pocket-ledger/issues">
-            GitHub issues page
-          </a>
-          .
-        </p>
-      ),
-      tooltipClass: 'ledger-tutorial-tooltip',
-    },
-  ];
-
-  const onExit = (index: number): void => {
-    if (index + 1 >= steps.length) {
-      props.setTutorialIndex(-1);
-    } else {
-      props.setTutorialIndex(index);
-    }
-  };
-
-  return (
-    <Steps
-      enabled={true}
-      steps={steps}
-      onExit={onExit}
-      initialStep={Math.min(props.tutorialIndex, steps.length - 1)}
-    />
   );
 };

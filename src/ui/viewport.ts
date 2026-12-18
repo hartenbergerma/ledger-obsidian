@@ -67,7 +67,7 @@ export const keyboardOpen = (): boolean =>
   keyboardHeight() > 0 || visibleBounds().bottom < fullHeight() - 50;
 
 /** The nearest ancestor that scrolls vertically. */
-const scrollParent = (el: HTMLElement): HTMLElement | null => {
+export const scrollParent = (el: HTMLElement): HTMLElement | null => {
   let node = el.parentElement;
   while (node) {
     const style = getComputedStyle(node);

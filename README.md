@@ -133,7 +133,7 @@ transaction uses it, or once you declare it (`account Expenses:Pets`).
 | ------------------------------- | -------------------------------------------------- |
 | Pocket Ledger: Add transaction  | Opens the form to add a transaction                |
 | Pocket Ledger: Open dashboard   | Shows the dashboard for your ledger file           |
-| Pocket Ledger: Reset tutorial   | Shows the short dashboard tour again (desktop)     |
+| Pocket Ledger: Start tutorial   | Starts the dashboard tour again                    |
 
 To edit the file as text, use the pencil icon at the top of the dashboard.
 Switching back to reading view returns to the dashboard.

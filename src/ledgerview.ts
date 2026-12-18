@@ -3,6 +3,7 @@ import type LedgerPlugin from './main';
 import { TransactionCache } from './parser';
 import { LeaveGuard } from './ui/InlineEditor';
 import { LedgerDashboard } from './ui/LedgerDashboard';
+import { RAW_VIEW_ACTION_LABEL } from './ui/tutorialSteps';
 import { TextFileView, TFile, ViewState, WorkspaceLeaf } from 'obsidian';
 import React from 'react';
 import ReactDOM from 'react-dom';
@@ -25,7 +26,7 @@ export class LedgerView extends TextFileView {
     this.currentFilePath = null;
     this.updateInterface = null;
 
-    this.addAction('pencil', 'Switch to Markdown View', async () => {
+    this.addAction('pencil', RAW_VIEW_ACTION_LABEL, async () => {
       // Ask about unsaved form changes before marking the leaf for raw
       // editing, so "Keep editing" leaves no mark behind.
       if (this.hasUnsavedChanges() && !(await this.confirmLeave())) {
@@ -164,8 +165,6 @@ export class LedgerView extends TextFileView {
     if (this.currentFilePath && this.updateInterface) {
       ReactDOM.render(
         React.createElement(LedgerDashboard, {
-          tutorialIndex: this.plugin.settings.tutorialIndex,
-          setTutorialIndex: this.setTutorialIndex,
           settings: this.plugin.settings,
           txCache: this.txCache,
           updater: this.updateInterface,
@@ -173,6 +172,8 @@ export class LedgerView extends TextFileView {
         }),
         this.contentEl,
       );
+      // The first time the dashboard is shown, it introduces itself.
+      this.plugin.tutorial.maybeStart(this.leaf);
     } else {
       contentEl.empty();
       const span = contentEl.createSpan();
@@ -182,11 +183,6 @@ export class LedgerView extends TextFileView {
 
   private readonly setLeaveGuard = (guard: LeaveGuard | null): void => {
     this.leaveGuard = guard;
-  };
-
-  private readonly setTutorialIndex = (index: number): void => {
-    this.plugin.settings.tutorialIndex = index;
-    void this.plugin.saveData(this.plugin.settings);
   };
 
   private readonly handleTxCacheUpdate = (txCache: TransactionCache): void => {

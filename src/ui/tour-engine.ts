@@ -1,0 +1,235 @@
+/**
+ * The parts of the dashboard tour (see Tour.tsx) that need no page: which
+ * step comes next, and where the card goes.
+ */
+
+export interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** The part of the screen the user can see. */
+export interface Area {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export type Placement =
+  | 'below'
+  | 'above'
+  | 'right'
+  | 'left'
+  | 'over'
+  | 'center';
+
+export interface CardPosition {
+  left: number;
+  top: number;
+  width: number;
+  placement: Placement;
+}
+
+/** Space kept between the card and the edges of the visible area. */
+export const MARGIN = 12;
+
+/** Space between the card and the element it points at. */
+export const GAP = 12;
+
+/**
+ * stepAfter returns the index of the first step after `from`, going in
+ * direction `dir`, that applies right now; null when there is none.
+ */
+export const stepAfter = (
+  steps: { applies?: () => boolean }[],
+  from: number,
+  dir: 1 | -1,
+): number | null => {
+  for (let i = from + dir; i >= 0 && i < steps.length; i += dir) {
+    const applies = steps[i].applies;
+    if (!applies || applies()) {
+      return i;
+    }
+  }
+  return null;
+};
+
+/** unionRect returns the smallest rectangle containing all of `rects`. */
+export const unionRect = (rects: Rect[]): Rect | null => {
+  if (rects.length === 0) {
+    return null;
+  }
+  const left = Math.min(...rects.map((r) => r.left));
+  const top = Math.min(...rects.map((r) => r.top));
+  const right = Math.max(...rects.map((r) => r.left + r.width));
+  const bottom = Math.max(...rects.map((r) => r.top + r.height));
+  return { left, top, width: right - left, height: bottom - top };
+};
+
+/** Whether `rect` is at least partly inside `area`. */
+export const intersects = (rect: Rect, area: Area): boolean =>
+  rect.left < area.right &&
+  rect.left + rect.width > area.left &&
+  rect.top < area.bottom &&
+  rect.top + rect.height > area.top;
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.max(min, Math.min(value, Math.max(min, max)));
+
+const DEFAULT_ORDER: Placement[] = ['below', 'above', 'right', 'left'];
+
+/**
+ * placeCard positions a card of `size` next to `target` inside `area`:
+ * below it, else above, else beside it (or first on the `prefer`red side),
+ * else over it at the far edge of the area. Without a target (or with one out
+ * of sight) the card is centred.
+ *
+ * `compact` is for phones: the card spans the area's width and goes only
+ * above or below the target, so it never covers a field being typed in
+ * unless there is no room at all.
+ */
+export const placeCard = (
+  target: Rect | null,
+  size: Size,
+  area: Area,
+  compact: boolean,
+  prefer?: 'below' | 'above' | 'right' | 'left',
+): CardPosition => {
+  const areaWidth = area.right - area.left;
+  const width = compact
+    ? areaWidth - 2 * MARGIN
+    : Math.min(size.width, areaWidth - 2 * MARGIN);
+  const height = size.height;
+  const minLeft = area.left + MARGIN;
+  const maxLeft = area.right - MARGIN - width;
+  const minTop = area.top + MARGIN;
+  const maxTop = area.bottom - MARGIN - height;
+
+  if (!target || !intersects(target, area)) {
+    return {
+      left: compact
+        ? minLeft
+        : clamp(area.left + (areaWidth - width) / 2, minLeft, maxLeft),
+      top: clamp(
+        area.top + (area.bottom - area.top - height) / 2,
+        minTop,
+        maxTop,
+      ),
+      width,
+      placement: 'center',
+    };
+  }
+
+  const targetRight = target.left + target.width;
+  const targetBottom = target.top + target.height;
+  const alignedLeft = compact ? minLeft : clamp(target.left, minLeft, maxLeft);
+  const alignedTop = clamp(target.top, minTop, maxTop);
+
+  const tryPlace = (placement: Placement): CardPosition | null => {
+    switch (placement) {
+      case 'below':
+        return targetBottom + GAP + height <= area.bottom - MARGIN
+          ? { left: alignedLeft, top: targetBottom + GAP, width, placement }
+          : null;
+      case 'above':
+        return target.top - GAP - height >= area.top + MARGIN
+          ? {
+              left: alignedLeft,
+              top: target.top - GAP - height,
+              width,
+              placement,
+            }
+          : null;
+      case 'right':
+        return !compact && targetRight + GAP + width <= area.right - MARGIN
+          ? { left: targetRight + GAP, top: alignedTop, width, placement }
+          : null;
+      case 'left':
+        return !compact && target.left - GAP - width >= area.left + MARGIN
+          ? {
+              left: target.left - GAP - width,
+              top: alignedTop,
+              width,
+              placement,
+            }
+          : null;
+      default:
+        return null;
+    }
+  };
+  const order: Placement[] = prefer
+    ? [prefer, ...DEFAULT_ORDER.filter((p) => p !== prefer)]
+    : DEFAULT_ORDER;
+  for (const placement of order) {
+    const position = tryPlace(placement);
+    if (position) {
+      return position;
+    }
+  }
+
+  // No room anywhere: cover the target's smaller half, at the area's edge.
+  const roomBelow = area.bottom - targetBottom;
+  const roomAbove = target.top - area.top;
+  return {
+    left: compact
+      ? minLeft
+      : clamp(area.left + (areaWidth - width) / 2, minLeft, maxLeft),
+    top: roomBelow >= roomAbove ? maxTop : minTop,
+    width,
+    placement: 'over',
+  };
+};
+
+/**
+ * shiftToFit returns how far `target` has to move (down: positive, up:
+ * negative) for a card of `height` to fit above or below it inside `area`,
+ * taking the shorter way; null when the two cannot both fit. For phones,
+ * where the keyboard can leave too little room around a field.
+ */
+export const shiftToFit = (
+  target: Rect,
+  height: number,
+  area: Area,
+): number | null => {
+  const needed = target.height + GAP + height + 2 * MARGIN;
+  if (needed > area.bottom - area.top) {
+    return null;
+  }
+  // Card above: the target's top must clear the card.
+  const down = area.top + MARGIN + height + GAP - target.top;
+  // Card below: the card's bottom must stay inside the area.
+  const up = target.top + target.height + GAP + height - (area.bottom - MARGIN);
+  if (down <= 0 || up <= 0) {
+    return 0; // It fits already.
+  }
+  return down <= up ? down : -up;
+};
+
+/**
+ * roundedRectPath returns an SVG path for a rectangle with rounded corners,
+ * drawn clockwise, for cutting holes into the tour's dimmed backdrop.
+ */
+export const roundedRectPath = (r: Rect, radius: number): string => {
+  const rad = Math.max(0, Math.min(radius, r.width / 2, r.height / 2));
+  const { left: x, top: y, width: w, height: h } = r;
+  return [
+    `M${x + rad},${y}`,
+    `H${x + w - rad}`,
+    `A${rad},${rad} 0 0 1 ${x + w},${y + rad}`,
+    `V${y + h - rad}`,
+    `A${rad},${rad} 0 0 1 ${x + w - rad},${y + h}`,
+    `H${x + rad}`,
+    `A${rad},${rad} 0 0 1 ${x},${y + h - rad}`,
+    `V${y + rad}`,
+    `A${rad},${rad} 0 0 1 ${x + rad},${y}`,
+    'Z',
+  ].join(' ');
+};
