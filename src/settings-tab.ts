@@ -1,186 +1,204 @@
 import { supportedCountries } from './holidays';
 import LedgerPlugin from './main';
-import { normalizePath, PluginSettingTab, Setting } from 'obsidian';
+import { ISettings } from './settings';
+import {
+  debounce,
+  normalizePath,
+  PluginSettingTab,
+  SettingDefinitionItem,
+} from 'obsidian';
+
+type SettingKey = keyof ISettings;
+
+/**
+ * The "Account name segments" choices: dropdown key, stored number, label.
+ * The keys are words rather than the numbers themselves because an object
+ * lists integer-like keys first and in ascending order, which would shuffle
+ * the choices.
+ */
+const segmentChoices: [string, number, string][] = [
+  ['full', 0, 'Full name'],
+  ['last-3', 3, 'Last 3 segments'],
+  ['last-2', 2, 'Last 2 segments'],
+  ['last-1', 1, 'Last segment'],
+];
+
+const prefixDesc = (example: string, alias: string): string =>
+  `The account prefix used for grouping ${example.toLowerCase()} accounts. ` +
+  'If you use aliases in your Ledger file, this must be the unaliased ' +
+  `account prefix, e.g. "${example}" instead of "${alias}"`;
 
 export class SettingsTab extends PluginSettingTab {
   private readonly plugin: LedgerPlugin;
+
+  /**
+   * Text settings are saved on every keystroke. Re-reading the ledger file,
+   * which some settings (e.g. the account prefixes) change, waits until the
+   * typing pauses.
+   */
+  private readonly refreshLedgerSoon = debounce(
+    () => this.plugin.refreshLedgerFile(),
+    500,
+    true,
+  );
 
   constructor(plugin: LedgerPlugin) {
     super(plugin.app, plugin);
     this.plugin = plugin;
   }
 
-  public display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    new Setting(containerEl)
-      .setName('Currency symbol')
-      .setDesc('Prefixes all transaction amounts')
-      .addText((text) => {
-        text.setPlaceholder('$').setValue(this.plugin.settings.currencySymbol);
-        text.inputEl.onblur = (e: FocusEvent) => {
-          this.plugin.settings.currencySymbol = (
-            e.target as HTMLInputElement
-          ).value;
-          void this.plugin.saveSettings();
-        };
-      });
-
-    new Setting(containerEl)
-      .setName('Ledger file')
-      .setDesc(
-        'Path in the Vault to your Ledger file. Any file extension is ' +
+  public getSettingDefinitions(): SettingDefinitionItem<SettingKey>[] {
+    return [
+      {
+        name: 'Currency symbol',
+        desc: 'Prefixes all transaction amounts',
+        control: { type: 'text', key: 'currencySymbol', placeholder: '$' },
+      },
+      {
+        name: 'Ledger file',
+        desc:
+          'Path in the Vault to your Ledger file. Any file extension is ' +
           'supported (e.g. .ledger or .md). NOTE: If you use Obsidian Sync ' +
           'with a non-Markdown extension, you must enable "Sync all other ' +
           'types".',
-      )
-      .addText((text) => {
-        text
-          .setValue(this.plugin.settings.ledgerFile)
-          .setPlaceholder('transactions.ledger');
-        text.inputEl.onblur = (e: FocusEvent) => {
-          const target = e.target as HTMLInputElement;
-          const newValue = target.value.trim();
-
+        control: {
+          type: 'text',
+          key: 'ledgerFile',
+          placeholder: 'transactions.ledger',
           // Any extension is allowed; only require a non-empty path.
-          if (newValue !== '') {
-            this.plugin.settings.ledgerFile = normalizePath(newValue);
-            void this.plugin.saveSettings();
-          }
-        };
-      });
-
-    new Setting(containerEl)
-      .setName('Attachment folder')
-      .setDesc(
-        'Folder where pictures and files linked to transactions are saved. ' +
+          validate: (value) =>
+            value.trim() === '' ? 'Enter the path of your ledger file.' : '',
+        },
+      },
+      {
+        name: 'Attachment folder',
+        desc:
+          'Folder where pictures and files linked to transactions are saved. ' +
           'Leave empty to use Obsidian\'s attachment folder + "/ledger".',
-      )
-      .addText((text) => {
-        text
-          .setValue(this.plugin.settings.attachmentFolder)
-          .setPlaceholder(this.plugin.attachmentFolder(true));
-        text.inputEl.onblur = (e: FocusEvent) => {
-          const value = (e.target as HTMLInputElement).value.trim();
-          // Empty means the default folder; normalizePath would turn it into
-          // the vault root.
-          this.plugin.settings.attachmentFolder =
-            value === '' ? '' : normalizePath(value);
-          void this.plugin.saveSettings();
-        };
-      });
+        control: {
+          type: 'text',
+          key: 'attachmentFolder',
+          placeholder: this.plugin.attachmentFolder(true),
+        },
+      },
+      {
+        type: 'group',
+        heading: 'Account prefixes',
+        items: [
+          {
+            name: 'How accounts are grouped',
+            desc:
+              'Accounts are grouped into a hierarchy by separating the parts ' +
+              'with a colon, e.g. "Expenses:Food:Groceries". The prefixes ' +
+              'below tell which accounts are assets, expenses, income and ' +
+              'liabilities. Accounts declared in the ledger file with an ' +
+              'account directive and a "type:" tag (e.g. "account Cash  ; ' +
+              'type: A") use their declared type instead.',
+          },
+          {
+            name: 'Asset account prefix',
+            desc: prefixDesc('Assets', 'a'),
+            control: { type: 'text', key: 'assetAccountsPrefix' },
+          },
+          {
+            name: 'Expense account prefix',
+            desc: prefixDesc('Expenses', 'e'),
+            control: { type: 'text', key: 'expenseAccountsPrefix' },
+          },
+          {
+            name: 'Income account prefix',
+            desc: prefixDesc('Income', 'i'),
+            control: { type: 'text', key: 'incomeAccountsPrefix' },
+          },
+          {
+            name: 'Liability account prefix',
+            desc: prefixDesc('Liabilities', 'l'),
+            control: { type: 'text', key: 'liabilityAccountsPrefix' },
+          },
+          {
+            name: 'Account name segments',
+            desc:
+              'How much of each account name the transaction and recurring ' +
+              'lists show, counted in segments (the parts between colons) ' +
+              'from the end. e.g. for "Expenses:Housing:Rent", 2 segments ' +
+              'show "Housing:Rent" and 1 segment shows "Rent".',
+            control: {
+              type: 'dropdown',
+              key: 'accountNameSegments',
+              options: Object.fromEntries(
+                segmentChoices.map(([key, , label]) => [key, label]),
+              ),
+            },
+          },
+        ],
+      },
+      {
+        type: 'group',
+        heading: 'Recurring transactions',
+        items: [
+          {
+            name: 'Holiday country',
+            desc:
+              'Country whose public holidays are used when a recurring ' +
+              'transaction is set to move onto the next working day. ' +
+              'Weekends are always treated as non-working days.',
+            control: {
+              type: 'dropdown',
+              key: 'holidayCountry',
+              options: Object.fromEntries(
+                supportedCountries.map((country) => [
+                  country.code,
+                  country.name,
+                ]),
+              ),
+            },
+          },
+        ],
+      },
+    ];
+  }
 
-    new Setting(containerEl)
-      .setName('Account prefixes')
-      .setDesc(
-        'Accounts are grouped into a hierarchy by separating the parts ' +
-          'with a colon, e.g. "Expenses:Food:Groceries". The prefixes ' +
-          'below tell which accounts are assets, expenses, income and ' +
-          'liabilities. Accounts declared in the ledger file with an ' +
-          'account directive and a "type:" tag (e.g. "account Cash  ; ' +
-          'type: A") use their declared type instead.',
-      )
-      .setHeading();
+  public getControlValue(key: string): unknown {
+    const settings = this.plugin.settings;
+    if (key === 'accountNameSegments') {
+      const choice = segmentChoices.find(
+        ([, segments]) => segments === settings.accountNameSegments,
+      );
+      return (choice ?? segmentChoices[0])[0];
+    }
+    return settings[key as SettingKey];
+  }
 
-    new Setting(containerEl)
-      .setName('Asset account prefix')
-      .setDesc(
-        'The account prefix used for grouping asset accounts. If you use aliases in your Ledger file, this must be the unaliased account prefix, e.g. "Assets" instead of "a"',
-      )
-      .addText((text) => {
-        text.setValue(this.plugin.settings.assetAccountsPrefix);
-        text.inputEl.onblur = (e: FocusEvent) => {
-          this.plugin.settings.assetAccountsPrefix = (
-            e.target as HTMLInputElement
-          ).value;
-          void this.plugin.saveSettings();
-        };
-      });
-
-    new Setting(containerEl)
-      .setName('Expense account prefix')
-      .setDesc(
-        'The account prefix used for grouping expense accounts. If you use aliases in your Ledger file, this must be the unaliased account prefix, e.g. "Expenses" instead of "e"',
-      )
-      .addText((text) => {
-        text.setValue(this.plugin.settings.expenseAccountsPrefix);
-        text.inputEl.onblur = (e: FocusEvent) => {
-          this.plugin.settings.expenseAccountsPrefix = (
-            e.target as HTMLInputElement
-          ).value;
-          void this.plugin.saveSettings();
-        };
-      });
-
-    new Setting(containerEl)
-      .setName('Income account prefix')
-      .setDesc(
-        'The account prefix used for grouping income accounts. If you use aliases in your Ledger file, this must be the unaliased account prefix, e.g. "Income" instead of "i"',
-      )
-      .addText((text) => {
-        text.setValue(this.plugin.settings.incomeAccountsPrefix);
-        text.inputEl.onblur = (e: FocusEvent) => {
-          this.plugin.settings.incomeAccountsPrefix = (
-            e.target as HTMLInputElement
-          ).value;
-          void this.plugin.saveSettings();
-        };
-      });
-
-    new Setting(containerEl)
-      .setName('Liability account prefix')
-      .setDesc(
-        'The account prefix used for grouping liability accounts. If you use aliases in your Ledger file, this must be the unaliased account prefix, e.g. "Liabilities" instead of "l"',
-      )
-      .addText((text) => {
-        text.setValue(this.plugin.settings.liabilityAccountsPrefix);
-        text.inputEl.onblur = (e: FocusEvent) => {
-          this.plugin.settings.liabilityAccountsPrefix = (
-            e.target as HTMLInputElement
-          ).value;
-          void this.plugin.saveSettings();
-        };
-      });
-
-    new Setting(containerEl)
-      .setName('Account name segments')
-      .setDesc(
-        'How much of each account name the transaction and recurring lists ' +
-          'show, counted in segments (the parts between colons) from the ' +
-          'end. e.g. for "Expenses:Housing:Rent", 2 segments show ' +
-          '"Housing:Rent" and 1 segment shows "Rent".',
-      )
-      .addDropdown((dropdown) => {
-        dropdown.addOption('0', 'Full name');
-        dropdown.addOption('3', 'Last 3 segments');
-        dropdown.addOption('2', 'Last 2 segments');
-        dropdown.addOption('1', 'Last segment');
-        dropdown.setValue(String(this.plugin.settings.accountNameSegments));
-        dropdown.onChange((value) => {
-          this.plugin.settings.accountNameSegments = parseInt(value, 10);
-          void this.plugin.saveSettings();
-        });
-      });
-
-    new Setting(containerEl).setName('Recurring transactions').setHeading();
-
-    new Setting(containerEl)
-      .setName('Holiday country')
-      .setDesc(
-        'Country whose public holidays are used when a recurring transaction ' +
-          'is set to move onto the next working day. Weekends are always ' +
-          'treated as non-working days.',
-      )
-      .addDropdown((dropdown) => {
-        supportedCountries.forEach((country) => {
-          dropdown.addOption(country.code, country.name);
-        });
-        dropdown.setValue(this.plugin.settings.holidayCountry);
-        dropdown.onChange((value) => {
-          this.plugin.settings.holidayCountry = value;
-          void this.plugin.saveSettings();
-        });
-      });
+  public async setControlValue(key: string, value: unknown): Promise<void> {
+    const settings = this.plugin.settings;
+    const text = typeof value === 'string' ? value : '';
+    switch (key) {
+      case 'ledgerFile':
+        settings.ledgerFile = normalizePath(text.trim());
+        break;
+      case 'attachmentFolder': {
+        // Empty means the default folder; normalizePath would turn it into
+        // the vault root.
+        const folder = text.trim();
+        settings.attachmentFolder = folder === '' ? '' : normalizePath(folder);
+        break;
+      }
+      case 'accountNameSegments':
+        settings.accountNameSegments =
+          segmentChoices.find(([choice]) => choice === text)?.[1] ?? 0;
+        break;
+      case 'currencySymbol':
+      case 'assetAccountsPrefix':
+      case 'expenseAccountsPrefix':
+      case 'incomeAccountsPrefix':
+      case 'liabilityAccountsPrefix':
+      case 'holidayCountry':
+        settings[key] = text;
+        break;
+      default:
+        return;
+    }
+    await this.plugin.saveData(settings);
+    this.refreshLedgerSoon();
   }
 }
