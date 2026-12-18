@@ -18,6 +18,7 @@ import {
 import {
   CARD_GAP,
   cardEditProps,
+  CardFormTitle,
   CardLayout,
   CardLayoutChoice,
   CardLayoutChooser,
@@ -416,6 +417,28 @@ const RecurringEntry: React.FC<{
 }> = ({ row, layout, updater, txCache, settings }): JSX.Element => {
   const editor = useInlineEditor();
   const key = `rt:${row.rt.id}`;
+
+  // The schedule being edited shows a title row (clicking it closes the form)
+  // with the form below.
+  if (editor && editor.openKey === key) {
+    return (
+      <div className="ledger-card is-editing">
+        <CardFormTitle
+          title="Edit recurring transaction"
+          onClose={() => editor.request(null)}
+        />
+        <InlineForm
+          editor={editor}
+          updater={updater}
+          txCache={txCache}
+          settings={settings}
+          operation="modify"
+          recurring={row.rt}
+        />
+      </div>
+    );
+  }
+
   const parts = recurringParts(row);
   const actions = <RecurringActions row={row} updater={updater} />;
 
@@ -475,29 +498,6 @@ const RecurringEntry: React.FC<{
           {parts.total}
           {actions}
         </div>
-      </div>
-    );
-  }
-
-  if (editor && editor.openKey === key) {
-    return (
-      <div className="ledger-card is-editing">
-        <div
-          className={`ledger-card-head ${row.kindClass}`}
-          title={row.kindTitle}
-          aria-label="Close the form"
-          {...cardEditProps(() => editor.request(null))}
-        >
-          {body}
-        </div>
-        <InlineForm
-          editor={editor}
-          updater={updater}
-          txCache={txCache}
-          settings={settings}
-          operation="modify"
-          recurring={row.rt}
-        />
       </div>
     );
   }

@@ -26,6 +26,7 @@ import {
 import {
   CARD_GAP,
   cardEditProps,
+  CardFormTitle,
   CardLayout,
   CardLayoutChoice,
   CardLayoutChooser,
@@ -279,13 +280,10 @@ export const TransactionList: React.FC<{
   const newCard =
     editor && editor.openKey === NEW_KEY ? (
       <div className="ledger-card is-editing ledger-card-new">
-        <div
-          className="ledger-card-head"
-          aria-label="Close the new transaction"
-          {...cardEditProps(() => editor.request(null))}
-        >
-          <span className="ledger-card-payee">New transaction</span>
-        </div>
+        <CardFormTitle
+          title="Add transaction"
+          onClose={() => editor.request(null)}
+        />
         <InlineForm
           editor={editor}
           updater={props.updater}
@@ -370,6 +368,28 @@ export const TransactionEntry: React.FC<{
 }> = (props): JSX.Element => {
   const editor = useInlineEditor();
   const key = `tx:${txKey(props.tx)}`;
+
+  // The card being edited shows a title row (clicking it closes the form)
+  // with the form below.
+  if (editor && editor.openKey === key) {
+    return (
+      <div className="ledger-card is-editing">
+        <CardFormTitle
+          title="Edit transaction"
+          onClose={() => editor.request(null)}
+        />
+        <InlineForm
+          editor={editor}
+          updater={props.updater}
+          txCache={props.txCache}
+          settings={props.settings}
+          operation="modify"
+          tx={props.tx}
+        />
+      </div>
+    );
+  }
+
   const layout = props.layout ?? 'compact';
   const parts = txParts(
     props.tx,
@@ -413,31 +433,6 @@ export const TransactionEntry: React.FC<{
           {parts.accounts(false)}
         </div>
         <div className="ledger-card-side">{parts.total}</div>
-      </div>
-    );
-  }
-
-  // The card being edited keeps its summary as a header (clicking it closes
-  // the form) with the form below.
-  if (editor && editor.openKey === key) {
-    return (
-      <div className="ledger-card is-editing">
-        <div
-          className={`ledger-card-head ${parts.className}`}
-          title={parts.title}
-          aria-label="Close the form"
-          {...cardEditProps(() => editor.request(null))}
-        >
-          {body}
-        </div>
-        <InlineForm
-          editor={editor}
-          updater={props.updater}
-          txCache={props.txCache}
-          settings={props.settings}
-          operation="modify"
-          tx={props.tx}
-        />
       </div>
     );
   }

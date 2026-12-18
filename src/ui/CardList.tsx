@@ -135,6 +135,23 @@ export const cardListProps = (
 };
 
 /**
+ * CardFormTitle is the title row of a card whose edit form is open, in place
+ * of its summary. Clicking it closes the form.
+ */
+export const CardFormTitle: React.FC<{
+  title: string;
+  onClose: () => void;
+}> = ({ title, onClose }): JSX.Element => (
+  <div
+    className="ledger-card-head"
+    aria-label="Close the form"
+    {...cardEditProps(onClose)}
+  >
+    <span className="ledger-card-title">{title}</span>
+  </div>
+);
+
+/**
  * cardEditProps makes a whole card open its edit form: on click, and on
  * Enter/Space when focused. Clicks on interactive elements inside the card
  * (e.g. a tag pill that filters the list, or the Add/Skip button) keep their
@@ -274,9 +291,8 @@ export const cardListStyles = `
     }
   }
 
-  /* The card whose edit form is open: its summary becomes a header (clicking
-     it closes the form) with the form below. Only the header fades for
-     future transactions, never the form. */
+  /* The card whose edit form is open: a title row (clicking it closes the
+     form) takes the place of its summary, with the form below. */
   .ledger-card.is-editing {
     padding: 0;
     cursor: default;
@@ -309,10 +325,14 @@ export const cardListStyles = `
     outline-offset: -2px;
   }
 
-  .ledger-card-new .ledger-card-head {
+  .ledger-card.is-editing > .ledger-card-head {
     display: flex;
     align-items: center;
     min-height: 25px;
+  }
+
+  .ledger-card-title {
+    font-weight: bold;
   }
 
   .ledger-card:focus-visible {
