@@ -14,16 +14,16 @@ export const pickDeviceFile = (
   source: DeviceSource,
 ): Promise<File | undefined> =>
   new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
+    const input = activeDocument.body.createEl('input', {
+      type: 'file',
+      cls: 'ledger-hidden-file-input',
+    });
     if (source !== 'file') {
       input.accept = 'image/*';
     }
     if (source === 'camera') {
       input.setAttribute('capture', 'environment');
     }
-    input.addClass('ledger-hidden-file-input');
-    document.body.appendChild(input);
 
     let settled = false;
     const finish = (file: File | undefined): void => {

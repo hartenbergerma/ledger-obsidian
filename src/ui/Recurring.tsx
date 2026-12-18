@@ -395,7 +395,7 @@ export const RecurringField: React.FC<{
           aria-label={workdaysText}
           onClick={() => {
             const on = !value.adjustToWorkday;
-            if (on && document.body.classList.contains('is-mobile')) {
+            if (on && activeDocument.body.classList.contains('is-mobile')) {
               setWorkdaysTaps((n) => n + 1);
             }
             update({ adjustToWorkday: on });

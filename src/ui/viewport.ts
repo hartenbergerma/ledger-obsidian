@@ -19,7 +19,7 @@ export interface VisibleBounds {
 }
 
 const keyboardHeight = (): number => {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue(
+  const raw = getComputedStyle(activeDocument.documentElement).getPropertyValue(
     '--keyboard-height',
   );
   const n = parseFloat(raw);
@@ -91,7 +91,7 @@ const visibleArea = (el: HTMLElement, parent: HTMLElement): VisibleBounds => {
   const parentRect = parent.getBoundingClientRect();
   // Obsidian's floating navigation bar on phones covers the bottom of the
   // workspace (but not the Add window, which sits above it).
-  const navbar = document.querySelector<HTMLElement>('.mobile-navbar');
+  const navbar = activeDocument.querySelector<HTMLElement>('.mobile-navbar');
   const navTop =
     navbar &&
     getComputedStyle(navbar).display !== 'none' &&
@@ -175,11 +175,11 @@ export const onVisibleAreaChange = (cb: () => void): (() => void) => {
     typeof MutationObserver !== 'undefined'
       ? new MutationObserver(cb)
       : undefined;
-  observer?.observe(document.body, {
+  observer?.observe(activeDocument.body, {
     attributes: true,
     attributeFilter: ['style', 'class'],
   });
-  observer?.observe(document.documentElement, {
+  observer?.observe(activeDocument.documentElement, {
     attributes: true,
     attributeFilter: ['style', 'class'],
   });

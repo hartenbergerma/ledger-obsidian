@@ -129,4 +129,19 @@ export default defineConfig([
       'simple-import-sort/imports': ['error', { groups: [['^\\u0000'], ['']] }],
     },
   },
+  {
+    files: ['package.json'],
+    rules: {
+      // moment is only a dev dependency, for its types and for the tests; the
+      // plugin itself uses the copy Obsidian bundles (window.moment).
+      'depend/ban-dependencies': ['error', { allowed: ['moment'] }],
+    },
+  },
+  {
+    files: ['tests/**'],
+    rules: {
+      // Obsidian provides moment at runtime; the tests provide it themselves.
+      '@typescript-eslint/no-restricted-imports': 'off',
+    },
+  },
 ]);

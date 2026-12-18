@@ -19,4 +19,5 @@ module.exports = {
     '^obsidian$': '<rootDir>/tests/mocks/obsidian.ts',
   },
   modulePathIgnorePatterns: ['yarn-cache'],
+  setupFiles: ['<rootDir>/tests/setup.ts'],
 };

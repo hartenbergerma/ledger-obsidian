@@ -313,7 +313,7 @@ const BalanceVisualization: React.FC<{
         props.interval,
         ticks.length,
       ),
-    } as any,
+    },
   };
 
   const listener = useStableListener({
@@ -362,7 +362,7 @@ const BalanceVisualization: React.FC<{
         );
       };
       node.addEventListener('click', onSelect);
-      addHitTarget(dpoint, onSelect, 'point');
+      addHitTarget(dpoint, onSelect);
     },
   });
 
@@ -487,7 +487,7 @@ const DeltaVisualization: React.FC<{
         );
       };
       node.addEventListener('click', onSelect);
-      addHitTarget(dpoint, onSelect, 'bar');
+      addHitTarget(dpoint, onSelect);
     },
   });
 

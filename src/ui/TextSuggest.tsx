@@ -383,7 +383,7 @@ export const TextSuggest: React.FC<
                 </React.Fragment>
               ))}
             </div>,
-            document.body,
+            activeDocument.body,
           )
         : null}
     </>

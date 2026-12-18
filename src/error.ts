@@ -4,7 +4,7 @@ export type Error = TxError | ParseError;
 
 export interface ParseError {
   message: string;
-  error?: any;
+  error?: unknown;
   block: FileBlock;
 }
 

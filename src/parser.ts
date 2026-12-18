@@ -1,6 +1,6 @@
-import grammar from '../grammar/ledger';
 import { Error, TxError } from './error';
 import { roundCents, uniq } from './generic-utils';
+import { newLedgerParser } from './ledger-grammar';
 import {
   isRecurringBlock,
   parseRecurringBlocks,
@@ -14,7 +14,6 @@ import {
   usageScores,
 } from './transaction-utils';
 import type { Moment } from 'moment';
-import { Grammar, Parser } from 'nearley';
 import { err, ok, Result } from 'neverthrow';
 
 /**
@@ -226,14 +225,14 @@ export const parse = (
   const errors: Error[] = [];
   const results: ElementWithBlock[] = blocks
     .map((block): ElementWithBlock[] | undefined => {
-      const parser = new Parser(Grammar.fromCompiled(grammar));
+      const parser = newLedgerParser();
 
       // TODO: Sorting may only make sense if comments are not a top-level
       // element. They need to be tied to an alias (move all aliases to the top
       // of the file) or a transaction (sort by date)
 
       try {
-        const innerresults = parser.feed(block.block).finish();
+        const innerresults = parser.feed(block.block).finish() as Element[][];
         if (innerresults.length !== 1) {
           // Returning multiple results means that the results were ambiguous
           errors.push({
@@ -242,7 +241,7 @@ export const parse = (
           });
           return undefined;
         }
-        const elements: Element[] = innerresults[0];
+        const elements = innerresults[0];
         return assignLineNumbersToElements(elements, block);
       } catch (error) {
         errors.push({
@@ -601,31 +600,6 @@ const parseAliases = (aliases: Alias[]): Map<string, string> => {
     aliasMap.set(el.value.left, el.value.right);
   });
   return aliasMap;
-};
-
-const getTxTotal = (tx: Transaction): number => {
-  const lines = tx.value.expenselines;
-
-  // If the last line has an amount, then the inverse of that is the total
-  for (let i = lines.length - 1; i--; i >= 0) {
-    const line = lines[i];
-    if ('account' in line) {
-      // This is the last line which is not a comment-only line
-      if (line.amount) {
-        return -1 * line.amount;
-      }
-    }
-  }
-
-  // The last line does not have an amount, so the other lines must. We can
-  // simply add them all together.
-  return roundCents(
-    lines.reduce(
-      (sum, line) =>
-        'amount' in line && line.amount ? line.amount + sum : sum,
-      0.0,
-    ),
-  );
 };
 
 /**

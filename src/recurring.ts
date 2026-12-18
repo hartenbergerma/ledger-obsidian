@@ -1,13 +1,14 @@
-import grammar from '../grammar/ledger';
 import { Error as LedgerError } from './error';
 import { roundCents } from './generic-utils';
 import { nextWorkday } from './holidays';
+import { newLedgerParser } from './ledger-grammar';
 import type {
   Commentline,
   EnhancedExpenseLine,
   EnhancedTransaction,
   Expenseline,
   FileBlock,
+  Transaction,
 } from './parser';
 import {
   dealiasAccount,
@@ -20,7 +21,6 @@ import {
   recurringTagFor,
 } from './transaction-utils';
 import type { Moment } from 'moment';
-import { Grammar, Parser } from 'nearley';
 
 /**
  * A RecurringTransaction is a scheduled template that produces real
@@ -567,8 +567,10 @@ const parseMetadata = (raw: string): ParsedMetadata => {
  * so the postings balance to zero. Mirrors how the parser handles regular
  * transactions, but is kept local to avoid a module dependency cycle.
  */
-const fillMissingPostingAmount = (lines: Expenseline[]): void => {
-  const accountLines = lines.filter((l) => 'account' in l);
+const fillMissingPostingAmount = (
+  lines: (Expenseline | Commentline)[],
+): void => {
+  const accountLines = lines.filter((l): l is Expenseline => 'account' in l);
   const missing = accountLines.filter((l) => l.amount === undefined);
   if (missing.length !== 1) {
     return;
@@ -594,13 +596,12 @@ const parsePostings = (
   aliases: Map<string, string>,
 ): (EnhancedExpenseLine | Commentline)[] => {
   const synthetic = `2000-01-01 recurring\n${postingLines.join('\n')}`;
-  const parser = new Parser(Grammar.fromCompiled(grammar));
-  const results = parser.feed(synthetic).finish();
+  const results = newLedgerParser().feed(synthetic).finish() as Transaction[][];
   if (results.length !== 1) {
     throw new Error('Ambiguous recurring transaction postings');
   }
   const tx = results[0][0];
-  const rawLines: Expenseline[] = tx.value.expenselines;
+  const rawLines = tx.value.expenselines;
   fillMissingPostingAmount(rawLines);
   return rawLines.map((line): EnhancedExpenseLine | Commentline => {
     if (!('account' in line)) {

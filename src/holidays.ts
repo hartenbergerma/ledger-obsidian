@@ -16,14 +16,22 @@ export interface Country {
   name: string;
 }
 
+// The part of the date-holidays API used here. Declared locally so the code
+// stays typed however a tool resolves the package's own typings.
+interface HolidaysInstance {
+  getCountries(lang?: string): Record<string, string>;
+  isHoliday(date: Date): HolidaysTypes.Holiday[] | false;
+}
+type HolidaysCtor = new (
+  country?: string,
+  opts?: HolidaysTypes.Options,
+) => HolidaysInstance;
+
 // date-holidays ships a CommonJS build whose module export *is* the constructor
 // and an ESM build that exposes it as the default export. Normalize the two so
 // the same code works under the rollup bundle and the (CommonJS) test runner
 // without enabling `esModuleInterop` (which would break the `moment` imports in
 // the test suite).
-type HolidaysCtor = typeof DateHolidaysModule.default;
-type HolidaysInstance = InstanceType<HolidaysCtor>;
-
 const moduleExport = DateHolidaysModule as unknown as
   | HolidaysCtor
   | { default: HolidaysCtor };
@@ -36,7 +44,7 @@ const Holidays: HolidaysCtor =
  * entries come from the library and are sorted by name.
  */
 export const supportedCountries: Country[] = (() => {
-  const countries = new Holidays().getCountries('en') as Record<string, string>;
+  const countries = new Holidays().getCountries('en');
   const list = Object.entries(countries)
     .map(([code, name]): Country => ({ code, name }))
     .sort((a, b) => a.name.localeCompare(b.name));

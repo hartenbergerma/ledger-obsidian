@@ -399,7 +399,8 @@ export default class LedgerPlugin extends Plugin {
   };
 
   private async loadSettings(): Promise<void> {
-    this.settings = settingsWithDefaults(await this.loadData());
+    const saved = (await this.loadData()) as Partial<ISettings> | null;
+    this.settings = settingsWithDefaults(saved ?? {});
     void this.saveData(this.settings);
   }
 

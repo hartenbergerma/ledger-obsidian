@@ -61,9 +61,7 @@ export const visibleChartBuckets = (
   );
   // Map insertion order is chronological, so the first key is the first day
   // with recorded data. ISO date strings compare correctly as strings.
-  const dataStart = dailyAccountBalanceMap.keys().next().value as
-    | string
-    | undefined;
+  const dataStart = dailyAccountBalanceMap.keys().next().value;
   if (
     dataStart &&
     visible.length > 0 &&

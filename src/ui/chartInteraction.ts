@@ -1,5 +1,5 @@
 import { Interval, IntervalPeriod } from '../date-utils';
-import Chartist from 'chartist';
+import Chartist, { IChartistSvg } from 'chartist';
 import type { Moment } from 'moment';
 import { Platform } from 'obsidian';
 import React from 'react';
@@ -127,6 +127,65 @@ export const makePeriodSegment = (
   label: formatSegmentLabel(period.start, period.end, interval),
 });
 
+/** A Chartist SVG wrapper. @types/chartist leaves out getNode(). */
+export type ChartSvg = IChartistSvg & { getNode(): Element };
+
+interface ChartDrawBase {
+  element: ChartSvg;
+  group: ChartSvg;
+  index: number;
+}
+
+/** An axis label being drawn. */
+export interface ChartLabelDraw extends ChartDrawBase {
+  type: 'label';
+  axis: { units: { pos: 'x' | 'y' } };
+  text: string | number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * A line chart point being drawn. Chartist draws points only for values it
+ * has, so `value.y` is always set.
+ */
+export interface ChartPointDraw extends ChartDrawBase {
+  type: 'point';
+  x: number;
+  y: number;
+  value: { x?: number; y: number };
+}
+
+/** A bar being drawn; (x1, y1) is its base and (x2, y2) its end. */
+export interface ChartBarDraw extends ChartDrawBase {
+  type: 'bar';
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  value: { x?: number; y: number };
+  chartRect: { x1: number; y1: number; x2: number; y2: number };
+}
+
+/** Everything else Chartist draws, which the charts leave alone. */
+export interface ChartOtherDraw {
+  type: 'grid' | 'gridBackground' | 'line' | 'area';
+}
+
+/**
+ * ChartDrawEvent is what Chartist passes to a `draw` listener, narrowed by
+ * `type`. Only the fields the dashboard charts use are listed.
+ */
+export type ChartDrawEvent =
+  ChartLabelDraw | ChartPointDraw | ChartBarDraw | ChartOtherDraw;
+
+/** What Chartist passes to a `created` listener (the fields used here). */
+export interface ChartCreatedEvent {
+  svg?: ChartSvg;
+}
+
 /**
  * useStableListener wraps Chartist event handlers so that the object passed to
  * react-chartist keeps a stable identity (react-chartist only binds the
@@ -135,15 +194,18 @@ export const makePeriodSegment = (
  * stale props/state from the render in which the chart was first created.
  */
 export const useStableListener = (handlers: {
-  draw: (data: any) => void;
-  created?: (data: any) => void;
-}): { draw: (data: any) => void; created: (data: any) => void } => {
+  draw: (data: ChartDrawEvent) => void;
+  created?: (data: ChartCreatedEvent) => void;
+}): {
+  draw: (data: ChartDrawEvent) => void;
+  created: (data: ChartCreatedEvent) => void;
+} => {
   const ref = React.useRef(handlers);
   ref.current = handlers;
   return React.useMemo(
     () => ({
-      draw: (data: any) => ref.current.draw(data),
-      created: (data: any) => ref.current.created?.(data),
+      draw: (data: ChartDrawEvent) => ref.current.draw(data),
+      created: (data: ChartCreatedEvent) => ref.current.created?.(data),
     }),
     [],
   );
@@ -184,26 +246,28 @@ export const formatChartValue = (value: number, symbol: string): string => {
  * width (translateX(-50%)) to center it. For bar charts (StepAxis) the box
  * already brackets the bar, so centering the text within the box is enough.
  */
-export const splitXAxisLabel = (dpoint: any): boolean => {
+export const splitXAxisLabel = (dpoint: ChartDrawEvent): boolean => {
   if (dpoint.type !== 'label') return false;
-  if (dpoint.axis?.units?.pos !== 'x') return false;
+  if (dpoint.axis.units.pos !== 'x') return false;
 
-  const text: string = dpoint.text ?? '';
+  const text = String(dpoint.text);
   const spaceIdx = text.lastIndexOf(' ');
   if (spaceIdx < 0) return false;
 
   const top = text.slice(0, spaceIdx);
   const bottom = text.slice(spaceIdx + 1);
-  const el = dpoint.element.getNode() as Element;
+  const el = dpoint.element.getNode();
   const nodeName = el.nodeName.toLowerCase();
 
   if (nodeName === 'foreignobject') {
     // The label content is the <span> child of the foreignObject. Replace its
     // text with two lines and center it on the tick.
-    const content = el.firstElementChild as HTMLElement | null;
+    const content = el.firstElementChild;
     if (content) {
       content.textContent = '';
-      content.append(top, document.createElement('br'), bottom);
+      content.appendText(top);
+      content.createEl('br');
+      content.appendText(bottom);
       // Centered on its tick by .ledger-two-line-label in styles.css; only
       // line charts need the half-width shift (see doc comment above).
       content.classList.add('ledger-two-line-label');
@@ -222,14 +286,7 @@ export const splitXAxisLabel = (dpoint: any): boolean => {
     el.setAttribute('text-anchor', 'middle');
     el.textContent = '';
     const addTspan = (label: string, dy: string): void => {
-      const tspan = document.createElementNS(
-        'http://www.w3.org/2000/svg',
-        'tspan',
-      );
-      tspan.setAttribute('x', x);
-      tspan.setAttribute('dy', dy);
-      tspan.textContent = label;
-      el.appendChild(tspan);
+      el.createSvg('tspan', { attr: { x, dy } }).textContent = label;
     };
     // Shift the first line up and the second down so the pair is centered
     // where the original single-line label would have been.
@@ -266,11 +323,11 @@ const Y_LABEL_HEIGHT = 20;
  * Returns true when the event was a y-axis label so callers can short-circuit
  * further processing.
  */
-export const alignYAxisLabel = (dpoint: any): boolean => {
+export const alignYAxisLabel = (dpoint: ChartDrawEvent): boolean => {
   if (dpoint.type !== 'label') return false;
-  if (dpoint.axis?.units?.pos !== 'y') return false;
+  if (dpoint.axis.units.pos !== 'y') return false;
 
-  const el = dpoint.element.getNode() as Element;
+  const el = dpoint.element.getNode();
   const nodeName = el.nodeName.toLowerCase();
 
   if (nodeName === 'foreignobject') {
@@ -318,7 +375,7 @@ export const alignYAxisLabel = (dpoint: any): boolean => {
  */
 export const useYAxisOffset = (): {
   offset: number;
-  onCreated: (data: any) => void;
+  onCreated: (data: ChartCreatedEvent) => void;
 } => {
   const [offset, setOffset] = React.useState(50);
   const offsetRef = React.useRef(offset);
@@ -331,19 +388,19 @@ export const useYAxisOffset = (): {
     [],
   );
 
-  const onCreated = React.useCallback((data: any) => {
-    const svg: SVGElement | undefined = data.svg?.getNode?.();
+  const onCreated = React.useCallback((data: ChartCreatedEvent) => {
+    const svg = data.svg?.getNode();
     if (!svg) return;
 
     let maxWidth = 0;
     svg.querySelectorAll('.ct-label.ct-vertical').forEach((label) => {
       let width = 0;
-      if (label instanceof SVGGraphicsElement) {
+      if (label.instanceOf(SVGGraphicsElement)) {
         width = label.getBBox().width;
       } else {
         // HTML <span> inside a foreignObject: measure the text itself rather
         // than the span, whose width is fixed to the current gutter width.
-        const range = document.createRange();
+        const range = label.doc.createRange();
         range.selectNodeContents(label);
         width = range.getBoundingClientRect().width;
       }
@@ -390,13 +447,13 @@ export const formatExactValue = (value: number, symbol: string): string => {
  * placed in the same group, and it shares the element's click handler.
  */
 export const addHitTarget = (
-  dpoint: any,
+  dpoint: ChartPointDraw | ChartBarDraw,
   onClick: () => void,
-  kind: 'point' | 'bar',
 ): void => {
   const size = Platform.isMobile ? 36 : 22;
+  const kind = dpoint.type;
   const attrs =
-    kind === 'point'
+    dpoint.type === 'point'
       ? { x1: dpoint.x, y1: dpoint.y, x2: dpoint.x + 0.01, y2: dpoint.y }
       : {
           x1: dpoint.x1,
@@ -414,6 +471,6 @@ export const addHitTarget = (
     },
     'ct-hit-target',
   );
-  (hit as any).getNode().addEventListener('click', onClick);
+  (hit as ChartSvg).getNode().addEventListener('click', onClick);
   dpoint.group.append(hit);
 };

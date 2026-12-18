@@ -1,5 +1,6 @@
 import {
   alignYAxisLabel,
+  ChartDrawEvent,
   formatChartValue,
   formatExactValue,
   makeChartSegment,
@@ -132,10 +133,25 @@ describe('makeStartingBalanceSegment()', () => {
 });
 
 describe('alignYAxisLabel()', () => {
+  /** A label draw event with only the fields alignYAxisLabel reads. */
+  const labelEvent = (
+    pos: 'x' | 'y',
+    el: Element,
+    y: number,
+    height: number,
+  ): ChartDrawEvent =>
+    ({
+      type: 'label',
+      axis: { units: { pos } },
+      element: { getNode: () => el },
+      y,
+      height,
+    }) as unknown as ChartDrawEvent;
+
   const makeForeignObjectLabel = (
     y: number,
     height: number,
-  ): { dpoint: any; el: Element; content: HTMLElement } => {
+  ): { dpoint: ChartDrawEvent; el: Element; content: HTMLElement } => {
     const el = document.createElementNS(
       'http://www.w3.org/2000/svg',
       'foreignObject',
@@ -143,24 +159,13 @@ describe('alignYAxisLabel()', () => {
     const content = document.createElement('span');
     content.textContent = '€1.5k';
     el.appendChild(content);
-    return {
-      dpoint: {
-        type: 'label',
-        axis: { units: { pos: 'y' } },
-        element: { getNode: () => el },
-        y,
-        height,
-      },
-      el,
-      content,
-    };
+    return { dpoint: labelEvent('y', el, y, height), el, content };
   };
 
   test('ignores draw events which are not y-axis labels', () => {
-    expect(alignYAxisLabel({ type: 'point' })).toBeFalsy();
-    expect(
-      alignYAxisLabel({ type: 'label', axis: { units: { pos: 'x' } } }),
-    ).toBeFalsy();
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    expect(alignYAxisLabel({ type: 'grid' })).toBeFalsy();
+    expect(alignYAxisLabel(labelEvent('x', el, 180, 80))).toBeFalsy();
   });
 
   test('re-anchors the label box as a fixed-height strip centered on the tick', () => {
@@ -181,14 +186,7 @@ describe('alignYAxisLabel()', () => {
 
   test('anchors plain SVG text labels at the end, centered on the tick', () => {
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    const dpoint = {
-      type: 'label',
-      axis: { units: { pos: 'y' } },
-      element: { getNode: () => el },
-      y: 180,
-      height: 80,
-    };
-    expect(alignYAxisLabel(dpoint)).toBeTruthy();
+    expect(alignYAxisLabel(labelEvent('y', el, 180, 80))).toBeTruthy();
     expect(el.getAttribute('text-anchor')).toEqual('end');
     expect(el.getAttribute('dy')).toEqual('0.32em');
   });

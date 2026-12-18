@@ -179,7 +179,7 @@ export const NetWorthVisualization: React.FC<{
         props.interval,
         ticks.length,
       ),
-    } as any,
+    },
   };
 
   const listener = useStableListener({
@@ -227,7 +227,7 @@ export const NetWorthVisualization: React.FC<{
         );
       };
       node.addEventListener('click', onSelect);
-      addHitTarget(dpoint, onSelect, 'point');
+      addHitTarget(dpoint, onSelect);
     },
   });
 

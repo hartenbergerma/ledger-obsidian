@@ -538,7 +538,7 @@ export const EditTransaction: React.FC<{
   // suggestion lists open upwards there and the buttons stay pinned above
   // the keyboard.
   const inSheet =
-    variant === 'modal' && document.body.classList.contains('is-mobile');
+    variant === 'modal' && activeDocument.body.classList.contains('is-mobile');
   // The line whose account field should get focus after it was added.
   const [focusLineId, setFocusLineId] = React.useState<number | null>(null);
   const lineInputs = React.useRef(new Map<number, HTMLInputElement>());
@@ -592,7 +592,7 @@ export const EditTransaction: React.FC<{
     // The card this form is edited in, inside a list (none in the Add window).
     const card = root.closest<HTMLElement>('.ledger-card');
     const reveal = (): void => {
-      const active = document.activeElement as HTMLElement | null;
+      const active = activeDocument.activeElement as HTMLElement | null;
       if (!active || !root.contains(active)) {
         return;
       }
@@ -1260,7 +1260,7 @@ export const EditTransaction: React.FC<{
                 // that to reach the form's values.
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
-                  (document.activeElement as HTMLElement | null)?.blur();
+                  (activeDocument.activeElement as HTMLElement | null)?.blur();
                   window.setTimeout(() => {
                     void formik.submitForm();
                   }, 0);
@@ -1368,7 +1368,7 @@ export const EditTransaction: React.FC<{
 
               {/* Row 3: From, then one or more To lines. */}
               <FieldArray name="lines">
-                {({ remove }) => (
+                {(arrayHelpers) => (
                   <div
                     className={`ledger-accounts${multi ? ' is-multi' : ''}${hasError('lines')}`}
                   >
@@ -1434,7 +1434,7 @@ export const EditTransaction: React.FC<{
                                   className="ledger-line-remove"
                                   aria-label={`Remove ${line.account || 'this line'}`}
                                   title="Remove this account"
-                                  onClick={() => remove(i)}
+                                  onClick={() => arrayHelpers.remove(i)}
                                 >
                                   <CloseIcon />
                                 </button>

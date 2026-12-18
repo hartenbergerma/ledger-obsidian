@@ -130,7 +130,7 @@ export const cardListProps = (
     className: `ledger-card-layout-${choice.layout}${
       choice.stackDate ? ' ledger-card-date-stacked' : ''
     }`,
-    style: style as React.CSSProperties,
+    style,
   };
 };
 

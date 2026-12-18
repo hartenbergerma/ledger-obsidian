@@ -478,18 +478,10 @@ export class LedgerModifier {
 
   /**
    * trashFile moves a file to the trash, following the user's "Deleted files"
-   * setting where this Obsidian version supports it (fileManager.trashFile is
-   * not in these API typings) and the system trash otherwise.
+   * setting.
    */
   private async trashFile(file: TFile): Promise<void> {
-    const fileManager = this.plugin.app.fileManager as unknown as {
-      trashFile?: (f: TFile) => Promise<void>;
-    };
-    if (fileManager.trashFile) {
-      await fileManager.trashFile(file);
-    } else {
-      await this.plugin.app.vault.trash(file, true);
-    }
+    await this.plugin.app.fileManager.trashFile(file);
     new Notice(`Moved "${file.name}" to the trash`);
   }
 

@@ -56,7 +56,7 @@ export const prefixEditDistanceWithin = (
   let prev2: number[] = [];
   let prev: number[] = Array.from({ length: n + 1 }, (_, j) => j);
   for (let i = 1; i <= m; i++) {
-    const cur: number[] = new Array(n + 1);
+    const cur = new Array<number>(n + 1);
     cur[0] = i;
     let rowMin = cur[0];
     for (let j = 1; j <= n; j++) {
