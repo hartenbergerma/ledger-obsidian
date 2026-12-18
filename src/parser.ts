@@ -1,6 +1,6 @@
 import grammar from '../grammar/ledger';
 import { Error, TxError } from './error';
-import { roundCents } from './generic-utils';
+import { roundCents, uniq } from './generic-utils';
 import {
   isRecurringBlock,
   parseRecurringBlocks,
@@ -13,7 +13,6 @@ import {
   getTagsFromComment,
   usageScores,
 } from './transaction-utils';
-import { flatMap, sortedUniq } from 'lodash';
 import type { Moment } from 'moment';
 import { Grammar, Parser } from 'nearley';
 import { err, ok, Result } from 'neverthrow';
@@ -329,17 +328,17 @@ export const parse = (
     })
     .filter((tx): tx is EnhancedTransaction => !!tx);
 
-  const payees = sortedUniq(
+  const payees = uniq(
     txs
       .map(({ value }) => value.payee)
       .sort((a, b) => (a.toLowerCase() > b.toLowerCase() ? 1 : -1)),
   );
-  const tags = sortedUniq(
-    flatMap(txs, ({ value }) => getTagsFromComment(value.comment)).sort(
-      (a, b) => (a.toLowerCase() > b.toLowerCase() ? 1 : -1),
-    ),
+  const tags = uniq(
+    txs
+      .flatMap(({ value }) => getTagsFromComment(value.comment))
+      .sort((a, b) => (a.toLowerCase() > b.toLowerCase() ? 1 : -1)),
   );
-  const usedAccounts = flatMap(txs, ({ value }) =>
+  const usedAccounts = txs.flatMap(({ value }) =>
     value.expenselines.flatMap((line) =>
       'dealiasedAccount' in line ? [line.dealiasedAccount] : [],
     ),
@@ -347,7 +346,7 @@ export const parse = (
   const declaredAccounts = accountDeclarations.map(({ value }) =>
     dealiasAccount(value.account, aliasMap),
   );
-  const accounts = sortedUniq(
+  const accounts = uniq(
     [...usedAccounts, ...declaredAccounts].sort((a, b) =>
       a.toLowerCase() > b.toLowerCase() ? 1 : -1,
     ),
@@ -361,7 +360,7 @@ export const parse = (
     now,
   );
   const accountUsage = usageScores(
-    flatMap(txs, ({ value }, i) =>
+    txs.flatMap(({ value }, i) =>
       value.expenselines.flatMap((line) =>
         'dealiasedAccount' in line
           ? [{ name: line.dealiasedAccount, date: txDates[i] }]

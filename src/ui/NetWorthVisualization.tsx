@@ -5,6 +5,7 @@ import {
   makeBucketNames,
   makeChartLabelFormatter,
 } from '../date-utils';
+import { union } from '../generic-utils';
 import { TransactionCache } from '../parser';
 import {
   addHitTarget,
@@ -19,7 +20,6 @@ import {
   useYAxisOffset,
 } from './chartInteraction';
 import Chartist, { ILineChartOptions } from 'chartist';
-import { union } from 'lodash';
 import type { Moment } from 'moment';
 import React from 'react';
 import ChartistGraph from 'react-chartist';

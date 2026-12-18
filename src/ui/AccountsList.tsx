@@ -1,4 +1,5 @@
 import { calcNetWorth } from '../balance-utils';
+import { union } from '../generic-utils';
 import type { TransactionCache } from '../parser';
 import {
   dealiasAccount,
@@ -6,7 +7,6 @@ import {
   Node,
   sortAccountTree,
 } from '../transaction-utils';
-import { union } from 'lodash';
 import { Platform } from 'obsidian';
 import React from 'react';
 import styled, { css } from 'styled-components';

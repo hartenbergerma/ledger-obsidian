@@ -4,7 +4,6 @@ import {
   EnhancedExpenseLine,
   EnhancedTransaction,
 } from './parser';
-import { some } from 'lodash';
 import type { Moment } from 'moment';
 
 export const emptyTransaction: EnhancedTransaction = {
@@ -268,8 +267,7 @@ export type Filter = (tx: EnhancedTransaction) => boolean;
 export const filterByAccount =
   (account: string): Filter =>
   (tx: EnhancedTransaction): boolean =>
-    some(
-      tx.value.expenselines,
+    tx.value.expenselines.some(
       (line) =>
         ('account' in line && line.account.startsWith(account)) ||
         ('dealiasedAccount' in line &&
@@ -697,7 +695,7 @@ export const filterTransactions = (
   txs: EnhancedTransaction[],
   ...filters: Filter[]
 ): EnhancedTransaction[] =>
-  filters.length > 0 ? txs.filter((tx) => some(filters, (fn) => fn(tx))) : txs;
+  filters.length > 0 ? txs.filter((tx) => filters.some((fn) => fn(tx))) : txs;
 
 export const dealiasAccount = (
   account: string,

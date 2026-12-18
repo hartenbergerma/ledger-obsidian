@@ -8,7 +8,7 @@ import {
   normalizeAmountInput,
   splitBalance,
 } from '../form-utils';
-import { roundCents } from '../generic-utils';
+import { roundCents, union } from '../generic-utils';
 import { Operation } from '../modals';
 import {
   EnhancedExpenseLine,
@@ -57,7 +57,6 @@ import {
   showAboveKeyboard,
 } from './viewport';
 import { Field, FieldArray, Form, Formik, FormikProps } from 'formik';
-import { union } from 'lodash';
 import { err, ok, Result } from 'neverthrow';
 import { Platform } from 'obsidian';
 import React from 'react';

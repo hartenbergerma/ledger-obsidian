@@ -10,6 +10,7 @@
     "module": "ESNext",
     "target": "esnext",
     "noImplicitAny": true,
+    "skipLibCheck": true,
     "allowJs": true,
     "moduleResolution": "node",
     "importHelpers": true,

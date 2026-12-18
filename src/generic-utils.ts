@@ -6,6 +6,17 @@ export const roundCents = (n: number): number =>
   Math.round((n + Number.EPSILON) * 100) / 100;
 
 /**
+ * uniq returns the distinct values, in the order they first appear.
+ */
+export const uniq = <T>(values: T[]): T[] => [...new Set(values)];
+
+/**
+ * union returns the distinct values of all the arrays, in the order they first
+ * appear.
+ */
+export const union = <T>(...arrays: T[][]): T[] => uniq(arrays.flat());
+
+/**
  * getWithDefault retrieves a value from a map, setting the map to the provided
  * default if the key does not already have a value.
  */

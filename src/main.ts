@@ -218,21 +218,26 @@ export default class LedgerPlugin extends Plugin {
         },
       }),
     );
+    // onMoreOptionsMenu is not in the API typings, but Obsidian (1.15) still
+    // calls it when it builds a Markdown view's "More options" menu.
+    const markdownViewProto = MarkdownView.prototype as MarkdownView & {
+      onMoreOptionsMenu(menu: Menu): void;
+    };
     this.register(
-      around(MarkdownView.prototype, {
+      around(markdownViewProto, {
         onMoreOptionsMenu(next) {
           return function (this: MarkdownView, menu: Menu) {
-            if (this.file.path === self.settings.ledgerFile) {
+            const file = this.file;
+            if (file && file.path === self.settings.ledgerFile) {
               menu
                 .addItem((item) => {
                   item
                     .setTitle('Open as Ledger file')
                     .setIcon('ledger')
                     .onClick(() => {
-                      const state = this.leaf.view.getState();
                       void this.leaf.setViewState({
                         type: LedgerViewType,
-                        state: { file: state.file },
+                        state: { file: file.path },
                         popstate: true,
                       } as ViewState);
                     });

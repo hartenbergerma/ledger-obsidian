@@ -219,7 +219,7 @@ export const LinkSelect: React.FC<{
   };
 
   const showMenu = (e: React.MouseEvent<HTMLElement>): void => {
-    const menu = new Menu(app);
+    const menu = new Menu();
     if (value.path !== '') {
       const path = value.path;
       menu.addItem((item) =>

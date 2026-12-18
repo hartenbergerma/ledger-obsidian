@@ -11,6 +11,11 @@ jobs:
       # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
       - uses: actions/checkout@v7
 
+      # eslint-plugin-obsidianmd needs Node 20.19 or newer.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Install modules
         run: yarn
 
@@ -18,7 +23,7 @@ jobs:
         run: yarn run build
 
       - name: Run ESLint
-        run: yarn run eslint
+        run: yarn run lint
 
       - name: Run tests
         run: yarn run test
