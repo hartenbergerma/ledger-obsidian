@@ -10,16 +10,19 @@ command line tools. No account, no cloud service, no lock-in.
 
 ## Features
 
-**Dashboard**
+### Dashboard
 
-- Net worth over time, plus the balance or the monthly profit and loss of any
-  accounts you pick
+- Net worth over time, or the balance or monthly profit and loss of the
+  accounts you pick in the tree; the transaction list then shows only those
+  accounts
 - Last month, last year, all time or a custom range; the chart picks a fitting
   resolution
 - Click a point or bar to list the transactions behind it
 - Every account with its current balance, grouped as a tree
 
-**Quick entry**
+![Food and Transport picked in the account tree, their monthly spending as bars, and October clicked to list its transactions](resources/screenshots/account-chart.png)
+
+### Quick entry
 
 - One form for expenses, income and transfers, including splits across
   several accounts
@@ -29,13 +32,16 @@ command line tools. No account, no cloud service, no lock-in.
 - Built for the keyboard: Enter moves to the next field, Ctrl/⌘+Enter saves
 - Edit or delete any transaction right in the list
 
-**Search and tags**
+![The add transaction form suggesting "Corner Grocery" for the misspelled "grocry"](resources/screenshots/add-transaction.png)
+
+### Search and tags
 
 - Typo-tolerant search over payees and memos
 - Tag transactions (for example `#vacation`) and filter by tag with one click
-- Filter the charts and lists by account
 
-**Recurring transactions**
+![The search set to #vacation by the tag filter, listing the four vacation transactions](resources/screenshots/search.png)
+
+### Recurring transactions
 
 - Rent, salary, subscriptions: repeat every few weeks or months
 - Optionally move a date that falls on a weekend or public holiday to the next
@@ -43,12 +49,14 @@ command line tools. No account, no cloud service, no lock-in.
 - Add or skip a due transaction with one click
 - See your average monthly recurring income and expenses
 
-**Attachments**
+![Recurring transactions with their schedules, the monthly averages, and a due subscription waiting to be added or skipped](resources/screenshots/recurring.png)
+
+### Attachments
 
 - Attach a receipt or document to a transaction: a file from your device, a
   photo (or the camera on your phone), or a file already in your vault
 
-**Desktop and mobile**
+### Desktop and mobile
 
 - Works on desktop, tablet and phone, with layouts that adapt to the space
   available
@@ -56,20 +64,14 @@ command line tools. No account, no cloud service, no lock-in.
 - Record a purchase in seconds from your home screen with a shortcut to
   `obsidian://ledger`
 
-**Plain text you own**
+![Pocket Ledger on a phone: the dashboard and the add transaction sheet](resources/screenshots/mobile.png)
+
+### Plain text you own
 
 - Everything lives in one text file in your vault, readable by Ledger and
-  hledger
+  hledger (see [How your data is stored](#how-your-data-is-stored))
 - Any file extension works (`.ledger`, `.journal`, `.md`, …)
 - Renaming or moving the file, or an attached file, keeps everything linked
-
-![Food and transport spending per month, with October selected and its transactions listed](resources/screenshots/account-chart.png)
-
-![The add transaction form suggesting "Corner Grocery" for the misspelled "grocry"](resources/screenshots/add-transaction.png)
-
-![Color-coded transaction cards and the recurring transactions with a due payment](resources/screenshots/lists.png)
-
-![Pocket Ledger on a phone: the dashboard and the add transaction sheet](resources/screenshots/mobile.png)
 
 ## Getting started
 
